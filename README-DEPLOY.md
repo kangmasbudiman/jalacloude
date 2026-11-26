@@ -33,6 +33,17 @@ semua environment (Production, Preview, Development):
 |---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | `https://xxxx.supabase.co` |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | anon/publishable key Supabase |
+| `SUPABASE_SERVICE_ROLE_KEY` | service role key — dipakai `/api/invoice/mark-paid` untuk menandai invoice lunas otomatis setelah pembayaran via saldo |
+| `MAYAR_API_KEY` | *(opsional)* API key Mayar — aktifkan setelah akun diverifikasi |
+| `MAYAR_API_URL` | *(opsional)* `https://api.mayar.id/hl/v2` (default) atau `https://api.mayar.io/hl/v2` (sandbox) |
+
+> Pembayaran online di invoice butuh dua langkah tambahan (setelah Mayar diverifikasi):
+> 1. Set `MAYAR_API_KEY` di atas, lalu **Redeploy**.
+> 2. Jalankan `supabase/mayar-payment.sql` di Supabase SQL Editor (menambah kolom
+>    `mayar_link`, `payment_link`, `payment_qr`).
+> Tombol **Buat Link & QRIS** di halaman invoice baru akan aktif setelah itu.
+> Tanpa keduanya, invoice tetap tampil normal — blok Bayar Online hanya menampilkan
+> rekening transfer + link statis (bila diisi di `/dashboard/settings`).
 
 Lalu **Deployments → teratas → ⋯ Redeploy**.
 Wajib redeploy — nilai env baru hanya membeku (bake) ke build baru.

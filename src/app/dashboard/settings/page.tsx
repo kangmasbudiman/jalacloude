@@ -17,6 +17,11 @@ const FIELDS: { key: Exclude<keyof InvoiceSettings, "logo_data">; label: string;
   { key: "payee_line", label: "Baris Payment To" },
   { key: "bank_line", label: "Rekening Pembayaran" },
   { key: "contact_phone", label: "Kontak Informasi", hint: "di bawah pilihan metode bayar" },
+  {
+    key: "mayar_link",
+    label: "Link Pembayaran Mayar (opsional)",
+    hint: "mis. https://mayar.id/namatoko — tampil sebagai tombol & QRIS di invoice. Kosongkan bila pakai link dinamis per invoice (tombol Buat Link & QRIS di halaman invoice).",
+  },
 ];
 
 export default function SettingsPage() {
@@ -169,6 +174,16 @@ export default function SettingsPage() {
               </div>
             ))}
           </div>
+          <p className="mx-5 mb-5 -mt-1 rounded-xl border border-brand/15 bg-brand-pale px-3.5 py-2.5 text-xs leading-5 text-brand">
+            <strong>Pembayaran online (Mayar):</strong> invoice sudah menampilkan tombol
+            Bayar Online + QRIS otomatis. <br />
+            • <strong>Link statis</strong> diisi di atas (pakai link produk/payment link dari
+            dashboard Mayar). <br />
+            • <strong>Link dinamis per invoice</strong> (nominal pas, tersimpan per transaksi)
+            aktif setelah <code className="font-mono">MAYAR_API_KEY</code> diisi di Environment
+            Variables Vercel + tabel <code className="font-mono">supabase/mayar-payment.sql</code>{" "}
+            dijalankan. Tombolnya tampil di halaman invoice.
+          </p>
           <div className="flex items-center justify-end gap-3 border-t border-line bg-surface px-5 py-3.5">
             {saved && (
               <span className="inline-flex items-center gap-1.5 text-sm text-emerald-600">

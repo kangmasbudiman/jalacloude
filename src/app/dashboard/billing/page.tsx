@@ -23,6 +23,7 @@ import {
   type Invoice,
 } from "@/lib/invoice-service";
 import { rupiah, formatTanggal, isDemoMode } from "@/lib/common";
+import { InvoiceStatusBadge } from "@/components/invoice-status-badge";
 
 const QUICK_AMOUNTS = [100_000, 250_000, 500_000, 1_000_000];
 
@@ -150,6 +151,7 @@ export default function BillingPage() {
                   <th className="hidden px-5 py-3 font-medium sm:table-cell">Deskripsi</th>
                   <th className="px-5 py-3 font-medium">Nominal</th>
                   <th className="hidden px-5 py-3 font-medium md:table-cell">Tanggal</th>
+                  <th className="hidden px-5 py-3 font-medium sm:table-cell">Status</th>
                   <th className="px-5 py-3 font-medium">File</th>
                 </tr>
               </thead>
@@ -165,6 +167,9 @@ export default function BillingPage() {
                     </td>
                     <td className="hidden px-5 py-3.5 text-copy md:table-cell">
                       {formatTanggal(inv.issued_at).split(",")[0]}
+                    </td>
+                    <td className="hidden px-5 py-3.5 sm:table-cell">
+                      <InvoiceStatusBadge status={inv.status} />
                     </td>
                     <td className="px-5 py-3.5">
                       <button

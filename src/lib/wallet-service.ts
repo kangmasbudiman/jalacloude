@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { isDemoMode, lsGet, lsSet } from "@/lib/common";
+import { currentUserId, isDemoMode, lsGet, lsSet } from "@/lib/common";
 
 export type WalletTransaction = {
   id: string;
@@ -11,6 +11,10 @@ export type WalletTransaction = {
   description: string;
   status: string;
   created_at: string;
+  /** Link pembayaran Mayar (dinamis, dibuat lewat /api/mayar/checkout) */
+  payment_link?: string | null;
+  /** URL gambar QRIS dinamis untuk nominal transaksi ini */
+  payment_qr?: string | null;
 };
 
 function uid(): string {
@@ -82,6 +86,31 @@ export async function topUp(amount: number, description = "Pengisian saldo"): Pr
   await insertTx({ kind: "topup", amount, description });
 }
 
+/** Tandai invoice tagihan yang cocok sebagai lunas (best-effort, boleh gagal) */
+async function tandaiInvoiceSetelahBayar(amount: number): Promise<void> {
+  try {
+    if (isDemoMode || !supabase) {
+      const { listMyInvoices, setInvoiceStatus } = await import("@/lib/invoice-service");
+      const me = await currentUserId();
+      const inv = (await listMyInvoices()).find(
+        (i) => i.client_id === me && i.status === "sent" && Number(i.amount) === amount,
+      );
+      if (inv) await setInvoiceStatus(inv, "paid");
+      return;
+    }
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return;
+    await fetch("/api/invoice/mark-paid", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    }).catch(() => {});
+  } catch (e) {
+    // Pembelian tetap berhasil walau sinkronisasi invoice gagal — admin bisa tandai manual.
+    console.warn("tandaiInvoiceSetelahBayar:", e);
+  }
+}
+
 /** Catat pembelian. return pakai throw bila saldo kurang */
 export async function purchase(amount: number, description: string): Promise<void> {
   const saldo = await getBalance();
@@ -89,6 +118,7 @@ export async function purchase(amount: number, description: string): Promise<voi
     throw new Error(`Saldo tidak cukup. Sisa saldo: Rp ${new Intl.NumberFormat("id-ID").format(saldo)} — silakan isi saldo terlebih dahulu.`);
   }
   await insertTx({ kind: "purchase", amount, description });
+  await tandaiInvoiceSetelahBayar(amount);
 }
 
 /** Refund/pembatalan pembelian: hapus supaya saldo balik (mode sederhana) */

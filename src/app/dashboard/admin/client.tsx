@@ -14,6 +14,7 @@ import {
   Server,
   CheckCircle2,
   ArrowDownLeft,
+  RotateCcw,
 } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import {
@@ -21,6 +22,7 @@ import {
   listAllInvoices,
   kirimInvoice,
   hapusInvoice,
+  setInvoiceStatus,
   invoiceFileUrl,
   listClientPayments,
   type ClientPayment,
@@ -30,6 +32,7 @@ import {
 import { listVpsOfClient, type VpsServer } from "@/lib/vps-service";
 import { findPlan } from "@/lib/plans";
 import { rupiah, formatTanggal } from "@/lib/common";
+import { InvoiceStatusBadge } from "@/components/invoice-status-badge";
 
 const ROMAWI = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
 
@@ -184,6 +187,25 @@ export default function AdminPage() {
       setDone(`Invoice ${inv.invoice_no} berhasil dihapus.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal menghapus");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const ubahStatus = async (inv: Invoice, status: "sent" | "paid") => {
+    setError(null);
+    setDone(null);
+    setBusy(true);
+    try {
+      await setInvoiceStatus(inv, status);
+      setInvoices((prev) =>
+        prev.map((i) => (i.id === inv.id ? { ...i, status } : i)),
+      );
+      setDone(
+        `Invoice ${inv.invoice_no} ${status === "paid" ? "ditandai lunas" : "dikembalikan ke menunggu pembayaran"}.`,
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Gagal mengubah status invoice");
     } finally {
       setBusy(false);
     }
@@ -520,7 +542,7 @@ export default function AdminPage() {
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[800px] text-left text-sm">
+            <table className="w-full min-w-[920px] text-left text-sm">
               <thead className="border-b border-line text-xs uppercase tracking-wide text-copy">
                 <tr>
                   <th className="px-5 py-3 font-medium">No. Invoice</th>
@@ -528,6 +550,7 @@ export default function AdminPage() {
                   <th className="px-5 py-3 font-medium">Deskripsi</th>
                   <th className="px-5 py-3 font-medium">Nominal</th>
                   <th className="px-5 py-3 font-medium">Tanggal</th>
+                  <th className="px-5 py-3 font-medium">Status</th>
                   <th className="px-5 py-3 font-medium">File</th>
                   <th className="w-10 px-5 py-3" />
                 </tr>
@@ -546,6 +569,23 @@ export default function AdminPage() {
                     <td className="px-5 py-3.5 font-medium text-ink">{rupiah(Number(inv.amount))}</td>
                     <td className="px-5 py-3.5 text-copy">
                       {formatTanggal(inv.issued_at).split(",")[0]}
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <div className="flex flex-col items-start gap-1.5">
+                        <InvoiceStatusBadge status={inv.status} />
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => ubahStatus(inv, inv.status === "paid" ? "sent" : "paid")}
+                          className="inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-[11px] font-medium text-copy transition-colors hover:border-brand hover:text-brand disabled:opacity-50"
+                        >
+                          {inv.status === "paid" ? (
+                            <><RotateCcw className="size-3" /> Batalkan</>
+                          ) : (
+                            <><CheckCircle2 className="size-3" /> Tandai Lunas</>
+                          )}
+                        </button>
+                      </div>
                     </td>
                     <td className="px-5 py-3.5">
                       <button
