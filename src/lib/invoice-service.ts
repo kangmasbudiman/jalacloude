@@ -177,6 +177,26 @@ export async function hapusInvoice(inv: Invoice): Promise<void> {
   if (error) throw new Error(`Gagal menghapus invoice: ${error.message}`);
 }
 
+/** Ubah deskripsi invoice yang sudah terbit (admin) */
+export async function updateInvoiceDescription(inv: Invoice, description: string): Promise<void> {
+  const value = description.trim();
+  if (!value) throw new Error("Deskripsi tidak boleh kosong.");
+  if (isDemoMode || !supabase) {
+    lsSet(
+      LS_INVOICES,
+      lsGet<Invoice[]>(LS_INVOICES, []).map((i) =>
+        i.id === inv.id ? { ...i, description: value } : i,
+      ),
+    );
+    return;
+  }
+  const { error } = await supabase
+    .from("invoices")
+    .update({ description: value })
+    .eq("id", inv.id);
+  if (error) throw new Error(`Gagal mengubah deskripsi invoice: ${error.message}`);
+}
+
 /** Ubah status invoice — dipakai admin (Tandai Lunas / Batalkan) & mode demo */
 export async function setInvoiceStatus(inv: Invoice, status: InvoiceStatus): Promise<void> {
   if (isDemoMode || !supabase) {

@@ -15,6 +15,9 @@ import {
   CheckCircle2,
   ArrowDownLeft,
   RotateCcw,
+  Pencil,
+  Check,
+  X,
 } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import {
@@ -23,6 +26,7 @@ import {
   kirimInvoice,
   hapusInvoice,
   setInvoiceStatus,
+  updateInvoiceDescription,
   invoiceFileUrl,
   listClientPayments,
   type ClientPayment,
@@ -73,6 +77,8 @@ export default function AdminPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDesc, setEditDesc] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
   // form kirim invoice
@@ -187,6 +193,36 @@ export default function AdminPage() {
       setDone(`Invoice ${inv.invoice_no} berhasil dihapus.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal menghapus");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const mulaiEdit = (inv: Invoice) => {
+    setError(null);
+    setDone(null);
+    setEditingId(inv.id);
+    setEditDesc(inv.description);
+  };
+
+  const simpanEdit = async (inv: Invoice) => {
+    const value = editDesc.trim();
+    if (!value) {
+      setError("Deskripsi tidak boleh kosong.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setDone(null);
+    try {
+      await updateInvoiceDescription(inv, value);
+      setInvoices((prev) =>
+        prev.map((i) => (i.id === inv.id ? { ...i, description: value } : i)),
+      );
+      setEditingId(null);
+      setDone(`Deskripsi invoice ${inv.invoice_no} diperbarui.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Gagal mengubah deskripsi");
     } finally {
       setBusy(false);
     }
@@ -563,8 +599,52 @@ export default function AdminPage() {
                       <p className="text-ink">{inv.client?.full_name ?? "—"}</p>
                       <p className="text-xs text-copy">{inv.client?.email}</p>
                     </td>
-                    <td className="max-w-[220px] truncate px-5 py-3.5 text-copy">
-                      {inv.description}
+                    <td className="max-w-[240px] px-5 py-3.5 text-copy">
+                      {editingId === inv.id ? (
+                        <div className="flex min-w-[180px] items-center gap-1">
+                          <input
+                            autoFocus
+                            value={editDesc}
+                            onChange={(e) => setEditDesc(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") void simpanEdit(inv);
+                              if (e.key === "Escape") setEditingId(null);
+                            }}
+                            className="w-full rounded-lg border border-line bg-white px-2 py-1 text-xs text-ink outline-none focus:border-brand"
+                            aria-label="Deskripsi invoice"
+                          />
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => simpanEdit(inv)}
+                            className="rounded-lg p-1 text-emerald-600 hover:bg-emerald-50 disabled:opacity-50"
+                            aria-label="Simpan deskripsi"
+                          >
+                            <Check className="size-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingId(null)}
+                            className="rounded-lg p-1 text-copy hover:bg-slate-100"
+                            aria-label="Batal mengubah deskripsi"
+                          >
+                            <X className="size-4" />
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate">{inv.description}</span>
+                          <button
+                            type="button"
+                            onClick={() => mulaiEdit(inv)}
+                            className="shrink-0 rounded-lg p-1 text-copy hover:bg-brand-pale hover:text-brand"
+                            aria-label="Ubah deskripsi invoice"
+                            title="Ubah deskripsi"
+                          >
+                            <Pencil className="size-3.5" />
+                          </button>
+                        </div>
+                      )}
                     </td>
                     <td className="px-5 py-3.5 font-medium text-ink">{rupiah(Number(inv.amount))}</td>
                     <td className="px-5 py-3.5 text-copy">
