@@ -55,12 +55,17 @@ export default function RefundPage() {
               <h2 className="text-base font-semibold text-ink">4. Cara mengajukan</h2>
               <p className="mt-2">Kirim pengajuan refund melalui:</p>
               <ul className="mt-2 list-disc space-y-1 pl-5">
-                <li>Email: [email] (subjek: "Pengajuan Refund")</li>
-                <li>WhatsApp: [nomor WhatsApp]</li>
+                <li>
+                  WhatsApp:{" "}
+                  <a className="text-brand hover:underline" href="https://wa.me/6285658202460" target="_blank" rel="noreferrer">
+                    085658202460
+                  </a>{" "}
+                  (subjek: "Pengajuan Refund")
+                </li>
               </ul>
               <p className="mt-2">Sertakan informasi berikut agar proses lebih cepat:</p>
               <ul className="mt-2 list-disc space-y-1 pl-5">
-                <li>Email akun yang digunakan untuk login.</li>
+                <li>Email akun Google yang digunakan untuk login.</li>
                 <li>Tanggal dan nominal transaksi.</li>
                 <li>Bukti pembayaran.</li>
                 <li>Alasan pengajuan refund.</li>
@@ -80,7 +85,10 @@ export default function RefundPage() {
             <section>
               <h2 className="text-base font-semibold text-ink">6. Kontak</h2>
               <p className="mt-2">
-                Untuk pertanyaan terkait refund, hubungi kami di [email] atau WhatsApp [nomor WhatsApp].
+                Untuk pertanyaan terkait refund, hubungi kami lewat WhatsApp{" "}
+                <a className="text-brand hover:underline" href="https://wa.me/6285658202460" target="_blank" rel="noreferrer">
+                  085658202460
+                </a>.
               </p>
             </section>
           </div>

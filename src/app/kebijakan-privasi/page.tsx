@@ -81,8 +81,13 @@ export default function KebijakanPrivasiPage() {
                 melalui:
               </p>
               <ul className="mt-2 list-disc space-y-1 pl-5">
-                <li>Email: [email] (subjek: "Permintaan Penghapusan Data")</li>
-                <li>WhatsApp: [nomor WhatsApp]</li>
+                <li>
+                  WhatsApp:{" "}
+                  <a className="text-brand hover:underline" href="https://wa.me/6285658202460" target="_blank" rel="noreferrer">
+                    085658202460
+                  </a>{" "}
+                  (sertakan subjek: "Permintaan Penghapusan Data")
+                </li>
               </ul>
               <p className="mt-2">
                 Sertakan alamat email akun Google yang digunakan untuk masuk. Kami akan
@@ -94,7 +99,10 @@ export default function KebijakanPrivasiPage() {
             <section>
               <h2 className="text-base font-semibold text-ink">6. Kontak</h2>
               <p className="mt-2">
-                Untuk pertanyaan terkait privasi, hubungi kami di [email] atau WhatsApp [nomor WhatsApp].
+                Untuk pertanyaan terkait privasi, hubungi kami lewat WhatsApp{" "}
+                <a className="text-brand hover:underline" href="https://wa.me/6285658202460" target="_blank" rel="noreferrer">
+                  085658202460
+                </a>.
               </p>
             </section>
           </div>

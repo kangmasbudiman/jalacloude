@@ -16,25 +16,8 @@ export function SiteFooter() {
           <ul className="mt-3 space-y-2">
             <li>
               WhatsApp:{" "}
-              <a className="text-brand hover:underline" href="https://wa.me/6280000000000">
-                [nomor WhatsApp]
-              </a>
-            </li>
-            <li>
-              Email:{" "}
-              <a className="text-brand hover:underline" href="mailto:halo@jalacloud.id">
-                [email]
-              </a>
-            </li>
-            <li>
-              Instagram:{" "}
-              <a
-                className="text-brand hover:underline"
-                href="https://instagram.com/jalacloud"
-                target="_blank"
-                rel="noreferrer"
-              >
-                [link Instagram]
+              <a className="text-brand hover:underline" href="https://wa.me/6285658202460" target="_blank" rel="noreferrer">
+                085658202460
               </a>
             </li>
           </ul>

@@ -100,8 +100,12 @@ export default function SyaratKetentuanPage() {
                 Untuk pertanyaan terkait layanan atau ketentuan ini, hubungi kami melalui:
               </p>
               <ul className="mt-2 list-disc space-y-1 pl-5">
-                <li>WhatsApp: [nomor WhatsApp]</li>
-                <li>Email: [email]</li>
+                <li>
+                  WhatsApp:{" "}
+                  <a className="text-brand hover:underline" href="https://wa.me/6285658202460" target="_blank" rel="noreferrer">
+                    085658202460
+                  </a>
+                </li>
               </ul>
             </section>
           </div>
