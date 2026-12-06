@@ -14,9 +14,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Jala Cloud — Sewa Cloud VPS & Layanan Cloud oleh CV JALA",
+  title: "Jala Cloud — Sewa Cloud VPS oleh CV JALA",
   description:
-    "Server aktif dalam 60 detik. Sewa VPS, database, storage, dan layanan cloud lainnya dengan harga hemat — login praktis pakai akun Google. Layanan dari CV JALA.",
+    "Sewa Cloud VPS dengan paket yang jelas. Pilih paket, masuk dengan Google, bayar, lalu kelola server dari dashboard. Layanan dari CV JALA.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

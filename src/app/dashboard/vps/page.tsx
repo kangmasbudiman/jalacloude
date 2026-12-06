@@ -164,7 +164,7 @@ export default function VpsPage() {
           </div>
           <p className="mt-4 font-medium text-ink">Belum ada server</p>
           <p className="mt-1 max-w-xs text-sm text-copy">
-            Buat VPS pertamamu — aktif dalam hitungan detik, tanpa kontrak.
+            Buat dan kelola VPS kamu dari satu dashboard.
           </p>
           <button
             type="button"

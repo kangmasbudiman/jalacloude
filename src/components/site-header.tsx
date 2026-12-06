@@ -7,7 +7,7 @@ import { useAuth } from "@/components/auth-provider";
 
 const NAV_LINKS = [
   { href: "/", label: "Beranda" },
-  { href: "#produk", label: "Produk" },
+  { href: "/produk", label: "Produk" },
   { href: "/login", label: "Masuk" },
 ];
 

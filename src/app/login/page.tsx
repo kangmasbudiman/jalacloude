@@ -96,9 +96,14 @@ function LoginCard() {
 
         <p className="text-center text-xs leading-relaxed text-copy">
           Dengan masuk, kamu menyetujui{" "}
-          <span className="text-ink underline underline-offset-2">Syarat &amp; Ketentuan</span>{" "}
+          <Link href="/syarat-ketentuan" className="text-ink underline underline-offset-2">
+            Syarat &amp; Ketentuan
+          </Link>{" "}
           serta{" "}
-          <span className="text-ink underline underline-offset-2">Kebijakan Privasi</span> kami.
+          <Link href="/kebijakan-privasi" className="text-ink underline underline-offset-2">
+            Kebijakan Privasi
+          </Link>{" "}
+          kami.
         </p>
       </div>
     </div>

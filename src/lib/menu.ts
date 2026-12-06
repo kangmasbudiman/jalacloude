@@ -42,7 +42,7 @@ export const MENU_ITEMS: MenuItem[] = [
     slug: "pods",
     label: "Pods",
     icon: Container,
-    description: "Kontainer aplikasi siap pakai dalam hitungan detik.",
+    description: "Kontainer aplikasi siap pakai untuk kebutuhan deploy.",
   },
   {
     slug: "services",
