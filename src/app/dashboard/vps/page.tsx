@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Plus,
@@ -33,6 +33,8 @@ export default function VpsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
+  const [openMenu, setOpenMenu] = useState<{ id: string; top: number; left: number } | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
 
   // wizard
   const [creating, setCreating] = useState(false);
@@ -57,6 +59,36 @@ export default function VpsPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const close = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (menuRef.current?.contains(target)) return;
+      setOpenMenu(null);
+    };
+    const closeOnScroll = () => setOpenMenu(null);
+    window.addEventListener("mousedown", close);
+    window.addEventListener("scroll", closeOnScroll, true);
+    window.addEventListener("resize", closeOnScroll);
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("scroll", closeOnScroll, true);
+      window.removeEventListener("resize", closeOnScroll);
+    };
+  }, [openMenu]);
+
+  const toggleMenu = (id: string, button: HTMLButtonElement) => {
+    if (openMenu?.id === id) {
+      setOpenMenu(null);
+      return;
+    }
+    const rect = button.getBoundingClientRect();
+    const menuHeight = 96;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const top = spaceBelow < menuHeight + 8 ? rect.top - menuHeight - 4 : rect.bottom + 4;
+    setOpenMenu({ id, top, left: rect.right - 176 });
+  };
 
   const createServer = async () => {
     setError(null);
@@ -231,43 +263,20 @@ export default function VpsPage() {
                     </span>
                   </td>
                   <td className="px-5 py-3.5">
-                    <div className="group relative">
-                      <button
-                        type="button"
-                        className="rounded-lg p-1.5 text-copy hover:bg-surface"
-                        aria-label="Menu"
-                      >
-                        {actionBusy === s.id ? (
-                          <Loader2 className="size-4 animate-spin" />
-                        ) : (
-                          <MoreHorizontal className="size-4" />
-                        )}
-                      </button>
-                      <div className="absolute right-0 top-full z-10 hidden w-44 overflow-hidden rounded-xl border border-line bg-white shadow-lg group-hover:block">
-                        <button
-                          type="button"
-                          onClick={() => toggleStatus(s)}
-                          className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-ink hover:bg-surface"
-                        >
-                          {s.status === "running" ? (
-                            <>
-                              <Square className="size-4 text-amber-500" /> Hentikan
-                            </>
-                          ) : (
-                            <>
-                              <Play className="size-4 text-emerald-500" /> Nyalakan
-                            </>
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => removeServer(s)}
-                          className="flex w-full items-center gap-2 border-t border-line px-3 py-2.5 text-left text-sm text-red-600 hover:bg-red-50"
-                        >
-                          <Trash2 className="size-4" /> Hapus
-                        </button>
-                      </div>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => toggleMenu(s.id, e.currentTarget)}
+                      className="rounded-lg p-1.5 text-copy hover:bg-surface"
+                      aria-label="Menu aksi"
+                      aria-haspopup="menu"
+                      aria-expanded={openMenu?.id === s.id}
+                    >
+                      {actionBusy === s.id ? (
+                        <Loader2 className="size-4 animate-spin" />
+                      ) : (
+                        <MoreHorizontal className="size-4" />
+                      )}
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -275,6 +284,50 @@ export default function VpsPage() {
           </table>
         </div>
       )}
+
+      {openMenu && (() => {
+        const s = servers.find((x) => x.id === openMenu.id);
+        if (!s) return null;
+        return (
+          <div
+            ref={menuRef}
+            role="menu"
+            className="fixed z-50 w-44 overflow-hidden rounded-xl border border-line bg-white shadow-lg"
+            style={{ top: openMenu.top, left: Math.max(8, openMenu.left) }}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpenMenu(null);
+                void toggleStatus(s);
+              }}
+              className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-ink hover:bg-surface"
+            >
+              {s.status === "running" ? (
+                <>
+                  <Square className="size-4 text-amber-500" /> Hentikan
+                </>
+              ) : (
+                <>
+                  <Play className="size-4 text-emerald-500" /> Nyalakan
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpenMenu(null);
+                void removeServer(s);
+              }}
+              className="flex w-full items-center gap-2 border-t border-line px-3 py-2.5 text-left text-sm text-red-600 hover:bg-red-50"
+            >
+              <Trash2 className="size-4" /> Hapus
+            </button>
+          </div>
+        );
+      })()}
 
       {/* Dialog Buat VPS */}
       {creating && (
