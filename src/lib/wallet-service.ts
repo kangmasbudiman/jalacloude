@@ -200,17 +200,25 @@ async function insertTx(input: {
     lsSave([tx, ...lsAll()]);
     return tx.id;
   }
-  const userId = await currentUserId();
-  const { data, error } = await supabase
-    .from("wallet_transactions")
-    .insert({ status: "success", user_id: userId, ...input })
-    .select("id")
-    .single();
-  if (error) {
-    console.error("insertTx:", error.message);
-    throw new Error(`Gagal menyimpan transaksi: ${error.message}`);
+  // Simpan lewat API server (service role) — user_id diambil dari JWT yang
+  // terverifikasi, dan insert tidak terhalang RLS policy client.
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData.session?.access_token;
+  if (!token) throw new Error("Sesi login tidak ditemukan. Silakan masuk dengan Google lagi.");
+
+  const res = await fetch("/api/wallet", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(input),
+  });
+  const json = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
+  if (!res.ok || !json.id) {
+    throw new Error(json.error ?? "Gagal menyimpan transaksi.");
   }
-  return (data as { id: string }).id;
+  return json.id;
 }
 
 /** Admin: konfirmasi / tolak top-up (butuh sesi admin). */
