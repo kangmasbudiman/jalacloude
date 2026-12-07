@@ -12,19 +12,24 @@ import {
   TriangleAlert,
   Copy,
   Cpu,
-  MemoryStick,
-  HardDrive,
   MapPin,
   Activity,
+  HardDrive,
   ShieldCheck,
   Camera,
+  RefreshCw,
+  BellRing,
 } from "lucide-react";
 import {
   listVps,
   setVpsStatus,
   deleteVps,
+  renewVps,
+  getNextDueAt,
+  daysUntilDue,
   type VpsServer,
 } from "@/lib/vps-service";
+import { purchase, refundPurchase } from "@/lib/wallet-service";
 import { rupiah, formatTanggal, isDemoMode } from "@/lib/common";
 import { findPlan, planMetrics } from "@/lib/plans";
 
@@ -85,6 +90,35 @@ export default function VpsDetailClient({ id }: { id: string }) {
       router.push("/dashboard/vps");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal menghapus");
+      setBusy(false);
+    }
+  };
+
+  const renewServer = async () => {
+    if (!server) return;
+    const plan = findPlan(server.plan);
+    if (
+      !confirm(
+        `Perpanjang "${server.name}" (${server.plan}) 1 bulan seharga ${rupiah(plan.price)}? Saldo akan dipotong.`,
+      )
+    ) {
+      return;
+    }
+    setError(null);
+    setBusy(true);
+    try {
+      const description = `Perpanjangan VPS ${server.plan} — ${server.name}`;
+      await purchase(plan.price, description);
+      try {
+        const updated = await renewVps(server.id);
+        setServer(updated);
+      } catch (renewError) {
+        await refundPurchase(description).catch(() => {});
+        throw renewError;
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Gagal memperpanjang VPS");
+    } finally {
       setBusy(false);
     }
   };
@@ -194,7 +228,16 @@ export default function VpsDetailClient({ id }: { id: string }) {
             </p>
           </div>
 
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={renewServer}
+              disabled={busy}
+              className="inline-flex h-10 items-center gap-2 rounded-full bg-brand px-4 text-sm font-medium text-white hover:bg-brand-dark disabled:opacity-60"
+            >
+              {busy ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
+              Perpanjang
+            </button>
             <button
               type="button"
               onClick={toggleStatus}
@@ -203,13 +246,7 @@ export default function VpsDetailClient({ id }: { id: string }) {
                 running ? "bg-amber-500 hover:bg-amber-600" : "bg-emerald-500 hover:bg-emerald-600"
               }`}
             >
-              {busy ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : running ? (
-                <Square className="size-4" />
-              ) : (
-                <Play className="size-4" />
-              )}
+              {running ? <Square className="size-4" /> : <Play className="size-4" />}
               {running ? "Hentikan" : "Nyalakan"}
             </button>
             <button
@@ -230,6 +267,29 @@ export default function VpsDetailClient({ id }: { id: string }) {
           <p className="text-xs leading-5 text-red-700">{error}</p>
         </div>
       )}
+
+      {(() => {
+        const days = daysUntilDue(server);
+        const due = getNextDueAt(server);
+        const urgent = days <= 3;
+        return (
+          <div className={`flex items-start gap-3 rounded-xl border px-4 py-3 ${urgent ? "border-amber-200 bg-amber-50" : "border-line bg-white"}`}>
+            <BellRing className={`mt-0.5 size-4 shrink-0 ${urgent ? "text-amber-600" : "text-copy"}`} />
+            <div className="text-sm">
+              <p className={`font-medium ${urgent ? "text-amber-900" : "text-ink"}`}>
+                Jatuh tempo: {due.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}
+              </p>
+              <p className={`mt-0.5 text-xs ${urgent ? "text-amber-800" : "text-copy"}`}>
+                {days < 0
+                  ? `Sudah lewat ${Math.abs(days)} hari. Perpanjang sekarang agar layanan tetap aktif.`
+                  : days === 0
+                    ? "Jatuh tempo hari ini. Perpanjang sekarang agar layanan tetap aktif."
+                    : `${days} hari lagi. Kamu bisa top-up saldo lalu perpanjang dari tombol di atas.`}
+              </p>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Spesifikasi */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -299,12 +359,20 @@ export default function VpsDetailClient({ id }: { id: string }) {
             {rupiah(plan.price)}
             <span className="text-sm font-normal text-copy">/bln</span>
           </p>
-          {server.due_day && (
-            <p className="mt-2 text-xs text-copy">
-              Jatuh tempo tiap tanggal{" "}
-              <span className="font-medium text-ink">{server.due_day}</span>
-            </p>
-          )}
+          <p className="mt-2 text-xs text-copy">
+            Jatuh tempo berikutnya:{" "}
+            <span className="font-medium text-ink">
+              {getNextDueAt(server).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}
+            </span>
+          </p>
+          <button
+            type="button"
+            onClick={renewServer}
+            disabled={busy}
+            className="mt-4 inline-flex h-9 items-center gap-2 rounded-full border border-line bg-white px-3 text-sm font-medium text-ink hover:bg-surface disabled:opacity-60"
+          >
+            <RefreshCw className="size-4" /> Perpanjang 1 bulan
+          </button>
         </div>
         {[
           { icon: Camera, title: "Snapshot", desc: "Cadangkan kondisi server dalam satu klik." },
