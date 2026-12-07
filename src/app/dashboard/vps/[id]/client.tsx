@@ -99,7 +99,7 @@ export default function VpsDetailClient({ id }: { id: string }) {
     const plan = findPlan(server.plan);
     if (
       !confirm(
-        `Perpanjang "${server.name}" (${server.plan}) 1 bulan seharga ${rupiah(plan.price)}? Saldo akan dipotong.`,
+        `Perpanjang "${server.name}" (${server.plan}) 30 hari seharga ${rupiah(plan.price)}? Saldo akan dipotong.`,
       )
     ) {
       return;
@@ -371,7 +371,7 @@ export default function VpsDetailClient({ id }: { id: string }) {
             disabled={busy}
             className="mt-4 inline-flex h-9 items-center gap-2 rounded-full border border-line bg-white px-3 text-sm font-medium text-ink hover:bg-surface disabled:opacity-60"
           >
-            <RefreshCw className="size-4" /> Perpanjang 1 bulan
+            <RefreshCw className="size-4" /> Perpanjang 30 hari
           </button>
         </div>
         {[

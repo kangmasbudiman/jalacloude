@@ -162,7 +162,7 @@ export default function VpsPage() {
     const plan = findPlan(s.plan);
     if (
       !confirm(
-        `Perpanjang "${s.name}" (${s.plan}) 1 bulan seharga ${rupiah(plan.price)}? Saldo akan dipotong.`,
+        `Perpanjang "${s.name}" (${s.plan}) 30 hari seharga ${rupiah(plan.price)}? Saldo akan dipotong.`,
       )
     ) {
       return;
@@ -365,7 +365,7 @@ export default function VpsPage() {
                       onClick={() => renewServer(s)}
                       disabled={actionBusy === s.id}
                       className="inline-flex flex-col items-start gap-0.5 rounded-full border border-brand/30 bg-brand-pale px-3 py-1.5 text-left transition-colors hover:bg-brand hover:text-white disabled:opacity-50 group/renew"
-                      title={`Perpanjang ${s.plan} 1 bulan — saldo akan dipotong`}
+                      title={`Perpanjang ${s.plan} 30 hari — saldo akan dipotong`}
                     >
                       <span className="inline-flex items-center gap-1.5 text-xs font-medium text-brand group-hover/renew:text-white">
                         <RefreshCw className="size-3.5" /> Perpanjang
@@ -419,7 +419,7 @@ export default function VpsPage() {
             >
               <RefreshCw className="size-4 text-brand" />
               <span>
-                Perpanjang 1 bulan
+                Perpanjang 30 hari
                 <span className="block text-[11px] text-copy">{rupiah(findPlan(s.plan).price)}</span>
               </span>
             </button>

@@ -69,12 +69,9 @@ export async function listVpsOfClient(userId: string): Promise<VpsServer[]> {
   return (data ?? []) as VpsServer[];
 }
 
-function addMonths(date: Date, months: number): Date {
+function addDays(date: Date, days: number): Date {
   const d = new Date(date);
-  const day = d.getDate();
-  d.setMonth(d.getMonth() + months);
-  // handle month overflow (e.g. Jan 31 + 1 month)
-  if (d.getDate() < day) d.setDate(0);
+  d.setDate(d.getDate() + days);
   return d;
 }
 
@@ -82,8 +79,8 @@ function addMonths(date: Date, months: number): Date {
 export function getNextDueAt(server: VpsServer): Date {
   if (server.next_due_at) return new Date(server.next_due_at);
   const base = new Date(server.created_at);
-  // fallback: 1 bulan dari dibuat, selaraskan ke due_day bila ada
-  const next = addMonths(base, 1);
+  // fallback: 30 hari dari dibuat, selaraskan ke due_day bila ada
+  const next = addDays(base, 30);
   if (server.due_day) next.setDate(Math.min(server.due_day, 28));
   return next;
 }
@@ -99,7 +96,7 @@ export function daysUntilDue(server: VpsServer): number {
 /** Buat server baru (ip & status diisi otomatis bila kosong) */
 export async function createVps(input: CreateVpsInput): Promise<VpsServer> {
   const now = new Date();
-  const nextDue = addMonths(now, 1);
+  const nextDue = addDays(now, 30);
   const payload = {
     ...input,
     ip: input.ip || randomIp(),
@@ -168,7 +165,7 @@ export async function deleteVps(id: string): Promise<void> {
   if (error) throw new Error(`Gagal menghapus server: ${error.message}`);
 }
 
-/** Perpanjang VPS 1 bulan dari jatuh tempo berikutnya (atau dari sekarang jika sudah lewat). */
+/** Perpanjang VPS 30 hari dari jatuh tempo berikutnya (atau dari sekarang jika sudah lewat). */
 export async function renewVps(id: string): Promise<VpsServer> {
   const all = await listVps();
   const server = all.find((s) => s.id === id);
@@ -177,7 +174,7 @@ export async function renewVps(id: string): Promise<VpsServer> {
   const base = getNextDueAt(server);
   const now = new Date();
   const from = base > now ? base : now;
-  const nextDue = addMonths(from, 1);
+  const nextDue = addDays(from, 30);
   const patch = {
     next_due_at: nextDue.toISOString(),
     due_day: nextDue.getDate(),
