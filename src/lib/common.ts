@@ -36,6 +36,11 @@ export function rupiah(value: number): string {
   return `Rp ${new Intl.NumberFormat("id-ID").format(value)}`;
 }
 
+/** Sembunyikan penanda seed di akhir deskripsi saat ditampilkan */
+export function deskripsiBersih(text: string): string {
+  return text.replace(/\s*\[seed-[^\]]*\]\s*$/i, "").trim();
+}
+
 /** Tanggal-waktu format Indonesia pendek */
 export function formatTanggal(iso: string): string {
   return new Date(iso).toLocaleString("id-ID", {

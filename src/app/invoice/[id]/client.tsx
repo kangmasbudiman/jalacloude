@@ -24,7 +24,7 @@ import {
   DEFAULT_INVOICE_SETTINGS,
   type InvoiceSettings,
 } from "@/lib/invoice-settings";
-import { formatTanggal, isDemoMode, rupiah } from "@/lib/common";
+import { formatTanggal, isDemoMode, rupiah, deskripsiBersih } from "@/lib/common";
 
 type profil = { nama: string; email: string } | null;
 
@@ -386,7 +386,7 @@ export default function InvoiceClient({ id }: { id: string }) {
             <tbody>
               <tr className="bg-slate-50/60">
                 <td className="px-3 py-3 text-center text-slate-500">1</td>
-                <td className="px-3 py-3 font-medium text-slate-800">{tx.description}</td>
+                <td className="px-3 py-3 font-medium text-slate-800">{deskripsiBersih(tx.description)}</td>
                 <td className="px-3 py-3 text-center text-slate-600">1</td>
                 <td className="px-3 py-3 text-right tabular-nums text-slate-600">
                   Rp {angka(tx.amount)}

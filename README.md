@@ -36,6 +36,21 @@ Alur bisnis yang aktif: isi saldo di **Dompet & Tagihan** → buka VPS →
 Tanpa konfigurasi Supabase, semuanya tetap bisa dicoba dalam
 **mode demo** (data disimpan di localStorage browser).
 
+### Bayar cepat VPS Jala Pro — Rp 550.000 (wajib Supabase)
+
+Di **Dompet & Tagihan** ada tombol **"Top-up & Bayar Rp 550.000"**. Sekali klik,
+aplikasi menyimpan **dua transaksi langsung ke Supabase**
+(tabel `wallet_transactions`):
+
+1. `topup` Rp 550.000 — uang masuk (terlihat di daftar pembayaran admin);
+2. `purchase` Rp 550.000 — pembayaran VPS **Jala Pro**, sekaligus mencoba
+   melunasi invoice dengan nominal yang sama bila ada.
+
+Fitur ini **tidak punya fallback localStorage**: harus ada
+`.env.local` terisi, tabel `wallet_transactions` dari `supabase/schema.sql`
+sudah dibuat, dan user sudah login Google. Bila transaksi kedua gagal,
+transaksi top-up dibatalkan otomatis (rollback) agar saldo tidak menggantung.
+
 ## Cara Jalankan
 
 ```bash
