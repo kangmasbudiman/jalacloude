@@ -200,9 +200,10 @@ async function insertTx(input: {
     lsSave([tx, ...lsAll()]);
     return tx.id;
   }
+  const userId = await currentUserId();
   const { data, error } = await supabase
     .from("wallet_transactions")
-    .insert({ status: "success", ...input })
+    .insert({ status: "success", user_id: userId, ...input })
     .select("id")
     .single();
   if (error) {
