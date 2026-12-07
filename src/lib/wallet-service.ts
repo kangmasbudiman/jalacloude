@@ -80,10 +80,54 @@ export function invoiceNumber(t: WalletTransaction): string {
   return `INV-${ymd}-${t.id.replace(/-/g, "").slice(0, 4).toUpperCase()}`;
 }
 
-/** Catat pengisian saldo */
+/** Ajukan pengisian saldo (menunggu konfirmasi admin). */
 export async function topUp(amount: number, description = "Pengisian saldo"): Promise<void> {
   if (amount <= 0) throw new Error("Nominal top-up harus lebih dari 0");
-  await insertTx({ kind: "topup", amount, description });
+  await insertTx({ kind: "topup", amount, description, status: "pending" });
+}
+
+/**
+ * Top-up + bayar VPS dalam satu aksi (sekali klik).
+ *
+ * WAJIB SUPABASE: tidak ada fallback localStorage. Dua baris
+ * `wallet_transactions` ditulis langsung ke Supabase — top-up (uang masuk,
+ * terlihat admin) lalu purchase (pembayaran VPS, dipakai untuk melunasi
+ * invoice yang cocok). Bila purchase gagal, top-up dihapus kembali supaya
+ * tidak saldo menggantung.
+ */
+export async function topUpAndPayVps(
+  amount: number,
+  description: string,
+): Promise<{ topupId: string; purchaseId: string }> {
+  if (isDemoMode || !supabase) {
+    throw new Error(
+      "Pembayaran ini wajib Supabase. Isi NEXT_PUBLIC_SUPABASE_URL dan NEXT_PUBLIC_SUPABASE_ANON_KEY di .env.local, jalankan supabase/schema.sql, lalu restart server.",
+    );
+  }
+  if (!(amount > 0)) throw new Error("Nominal pembayaran tidak valid");
+
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session?.user) {
+    throw new Error("Silakan login dengan Google terlebih dahulu untuk membayar.");
+  }
+
+  const topupId = await insertTx({
+    kind: "topup",
+    amount,
+    description: `Top-up saldo — ${description}`,
+  });
+
+  try {
+    const purchaseId = await insertTx({ kind: "purchase", amount, description });
+    await tandaiInvoiceSetelahBayar(amount);
+    return { topupId, purchaseId };
+  } catch (e) {
+    // Batalkan top-up bila pembayaran gagal, agar saldo tidak bertambah sia-sia.
+    await supabase.from("wallet_transactions").delete().eq("id", topupId);
+    throw e;
+  }
 }
 
 /** Tandai invoice tagihan yang cocok sebagai lunas (best-effort, boleh gagal) */
@@ -143,7 +187,8 @@ async function insertTx(input: {
   kind: WalletTransaction["kind"];
   amount: number;
   description: string;
-}): Promise<void> {
+  status?: string;
+}): Promise<string> {
   if (isDemoMode || !supabase) {
     const tx: WalletTransaction = {
       id: uid(),
@@ -153,11 +198,40 @@ async function insertTx(input: {
       ...input,
     };
     lsSave([tx, ...lsAll()]);
-    return;
+    return tx.id;
   }
-  const { error } = await supabase.from("wallet_transactions").insert(input);
+  const { data, error } = await supabase
+    .from("wallet_transactions")
+    .insert({ status: "success", ...input })
+    .select("id")
+    .single();
   if (error) {
     console.error("insertTx:", error.message);
     throw new Error(`Gagal menyimpan transaksi: ${error.message}`);
   }
+  return (data as { id: string }).id;
+}
+
+/** Admin: konfirmasi / tolak top-up (butuh sesi admin). */
+export async function adminSetTopupStatus(
+  id: string,
+  status: "success" | "rejected",
+): Promise<void> {
+  if (isDemoMode || !supabase) {
+    lsSave(lsAll().map((t) => (t.id === id ? { ...t, status } : t)));
+    return;
+  }
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Sesi login tidak ditemukan.");
+  const res = await fetch("/api/admin/topup", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ id, status }),
+  });
+  const json = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) throw new Error(json.error ?? "Gagal memperbarui status top-up.");
 }

@@ -33,9 +33,10 @@ import {
   type Invoice,
   type Profile,
 } from "@/lib/invoice-service";
+import { adminSetTopupStatus } from "@/lib/wallet-service";
 import { listVpsOfClient, type VpsServer } from "@/lib/vps-service";
 import { findPlan } from "@/lib/plans";
-import { rupiah, formatTanggal } from "@/lib/common";
+import { rupiah, formatTanggal, deskripsiBersih } from "@/lib/common";
 import { InvoiceStatusBadge } from "@/components/invoice-status-badge";
 
 const ROMAWI = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
@@ -242,6 +243,21 @@ export default function AdminPage() {
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal mengubah status invoice");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const setTopup = async (p: ClientPayment, status: "success" | "rejected") => {
+    setError(null);
+    setDone(null);
+    setBusy(true);
+    try {
+      await adminSetTopupStatus(p.id, status);
+      setPayments((prev) => prev.map((x) => (x.id === p.id ? { ...x, status } : x)));
+      setDone(status === "success" ? "Top-up dikonfirmasi. Saldo client bertambah." : "Top-up ditolak.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Gagal memperbarui top-up");
     } finally {
       setBusy(false);
     }
@@ -522,7 +538,7 @@ export default function AdminPage() {
               </p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[780px] text-left text-sm">
+                <table className="w-full min-w-[920px] text-left text-sm">
                   <thead className="border-b border-line text-xs uppercase tracking-wide text-copy">
                     <tr>
                       <th className="px-5 py-3 font-medium">Waktu</th>
@@ -530,11 +546,14 @@ export default function AdminPage() {
                       <th className="px-5 py-3 font-medium">Deskripsi</th>
                       <th className="px-5 py-3 font-medium">Nominal</th>
                       <th className="px-5 py-3 font-medium">Status</th>
+                      <th className="px-5 py-3 font-medium">Aksi</th>
                     </tr>
                   </thead>
                   <tbody>
                     {uangMasuk.map((p) => {
                       const c = clients.find((x) => x.id === p.user_id);
+                      const pending = p.status === "pending";
+                      const rejected = p.status === "rejected";
                       return (
                         <tr key={p.id} className="border-b border-line last:border-0">
                           <td className="whitespace-nowrap px-5 py-3.5 text-copy">
@@ -545,15 +564,47 @@ export default function AdminPage() {
                             <p className="text-xs text-copy">{c?.email}</p>
                           </td>
                           <td className="max-w-[260px] truncate px-5 py-3.5 text-copy">
-                            {p.description}
+                            {deskripsiBersih(p.description)}
                           </td>
-                          <td className="px-5 py-3.5 font-medium text-emerald-600">
+                          <td className={`px-5 py-3.5 font-medium ${rejected ? "text-red-400 line-through" : "text-emerald-600"}`}>
                             +{rupiah(p.amount)}
                           </td>
                           <td className="px-5 py-3.5">
-                            <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-600">
-                              {p.status === "success" ? "Berhasil" : p.status}
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                                pending
+                                  ? "bg-amber-50 text-amber-700"
+                                  : rejected
+                                    ? "bg-red-50 text-red-600"
+                                    : "bg-emerald-50 text-emerald-600"
+                              }`}
+                            >
+                              {pending ? "Menunggu konfirmasi" : rejected ? "Ditolak" : "Berhasil"}
                             </span>
+                          </td>
+                          <td className="px-5 py-3.5">
+                            {pending ? (
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => setTopup(p, "success")}
+                                  className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                                >
+                                  <Check className="size-3" /> Approve
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => setTopup(p, "rejected")}
+                                  className="inline-flex items-center gap-1 rounded-full border border-red-200 px-2.5 py-1 text-[11px] font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
+                                >
+                                  <X className="size-3" /> Tolak
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-copy">—</span>
+                            )}
                           </td>
                         </tr>
                       );

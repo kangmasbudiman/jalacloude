@@ -22,8 +22,9 @@ import {
   invoiceFileUrl,
   type Invoice,
 } from "@/lib/invoice-service";
-import { rupiah, formatTanggal, isDemoMode } from "@/lib/common";
+import { rupiah, formatTanggal, isDemoMode, deskripsiBersih } from "@/lib/common";
 import { InvoiceStatusBadge } from "@/components/invoice-status-badge";
+import { QuickPayVps } from "@/components/quick-pay-vps";
 
 const QUICK_AMOUNTS = [100_000, 250_000, 500_000, 1_000_000];
 
@@ -33,6 +34,7 @@ export default function BillingPage() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [topUPModal, setTopUpModal] = useState(false);
   const [amount, setAmount] = useState<number>(250_000);
   const [busy, setBusy] = useState(false);
@@ -71,10 +73,12 @@ export default function BillingPage() {
 
   const doTopUp = async () => {
     setError(null);
+    setNotice(null);
     setBusy(true);
     try {
       await topUp(amount);
       setTopUpModal(false);
+      setNotice("Permintaan top-up dikirim dan menunggu konfirmasi admin. Saldo akan bertambah setelah disetujui.");
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal top-up");
@@ -96,6 +100,11 @@ export default function BillingPage() {
         <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3">
           <TriangleAlert className="mt-0.5 size-4 shrink-0 text-red-500" />
           <p className="text-xs leading-5 text-red-700">{error}</p>
+        </div>
+      )}
+      {notice && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-xs leading-5 text-emerald-700">
+          {notice}
         </div>
       )}
 
@@ -133,6 +142,9 @@ export default function BillingPage() {
           </p>
         )}
       </div>
+
+      {/* Bayar cepat VPS — wajib Supabase */}
+      <QuickPayVps onPaid={load} />
 
       {/* Invoice dari Admin */}
       {!loading && invoices.length > 0 && (
@@ -216,54 +228,79 @@ export default function BillingPage() {
                 </tr>
               </thead>
               <tbody>
-                {transactions.map((t) => (
-                  <tr key={t.id} className="border-b border-line last:border-0">
-                    <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-2.5">
-                        <span
-                          className={`grid size-8 place-items-center rounded-full text-xs ${
-                            t.kind === "topup"
-                              ? "bg-emerald-50 text-emerald-600"
-                              : "bg-amber-50 text-amber-600"
-                          }`}
-                          aria-hidden
-                        >
-                          {t.kind === "topup" ? "+" : "−"}
-                        </span>
-                        <div>
-                          <p className="text-ink">{t.description}</p>
-                          <p className="text-xs text-copy sm:hidden">{formatTanggal(t.created_at)}</p>
+                {transactions.map((t) => {
+                  const pending = t.kind === "topup" && t.status === "pending";
+                  const rejected = t.kind === "topup" && t.status === "rejected";
+                  return (
+                    <tr key={t.id} className="border-b border-line last:border-0">
+                      <td className="px-5 py-3.5">
+                        <div className="flex items-center gap-2.5">
+                          <span
+                            className={`grid size-8 place-items-center rounded-full text-xs ${
+                              pending
+                                ? "bg-amber-50 text-amber-600"
+                                : rejected
+                                  ? "bg-red-50 text-red-500"
+                                  : t.kind === "topup"
+                                    ? "bg-emerald-50 text-emerald-600"
+                                    : "bg-amber-50 text-amber-600"
+                            }`}
+                            aria-hidden
+                          >
+                            {t.kind === "topup" ? "+" : "−"}
+                          </span>
+                          <div>
+                            <p className="text-ink">{deskripsiBersih(t.description)}</p>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                              <p className="text-xs text-copy sm:hidden">{formatTanggal(t.created_at)}</p>
+                              {pending && (
+                                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">
+                                  Menunggu konfirmasi admin
+                                </span>
+                              )}
+                              {rejected && (
+                                <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-medium text-red-600">
+                                  Ditolak
+                                </span>
+                              )}
+                              {t.kind === "topup" && t.status === "success" && (
+                                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-600">
+                                  Dikonfirmasi
+                                </span>
+                              )}
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    </td>
-                    <td
-                      className={`px-5 py-3.5 font-medium ${
-                        t.kind === "topup" ? "text-emerald-600" : "text-ink"
-                      }`}
-                    >
-                      {t.kind === "topup" ? "+" : "−"}
-                      {rupiah(t.amount)}
-                    </td>
-                    <td className="hidden px-5 py-3.5 text-copy sm:table-cell">
-                      {formatTanggal(t.created_at)}
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <a
-                        href={`/invoice/${t.id}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
-                          t.kind === "purchase"
-                            ? "bg-brand-pale text-brand hover:bg-brand hover:text-white"
-                            : "bg-surface text-copy hover:text-ink"
+                      </td>
+                      <td
+                        className={`px-5 py-3.5 font-medium ${
+                          pending ? "text-amber-600" : rejected ? "text-red-400 line-through" : t.kind === "topup" ? "text-emerald-600" : "text-ink"
                         }`}
-                        title={t.kind === "purchase" ? "Lihat & cetak invoice" : "Lihat bukti saldo"}
                       >
-                        <FileText className="size-3.5" /> Lihat
-                      </a>
-                    </td>
-                  </tr>
-                ))}
+                        {t.kind === "topup" ? "+" : "−"}
+                        {rupiah(t.amount)}
+                      </td>
+                      <td className="hidden px-5 py-3.5 text-copy sm:table-cell">
+                        {formatTanggal(t.created_at)}
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <a
+                          href={`/invoice/${t.id}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
+                            t.kind === "purchase"
+                              ? "bg-brand-pale text-brand hover:bg-brand hover:text-white"
+                              : "bg-surface text-copy hover:text-ink"
+                          }`}
+                          title={t.kind === "purchase" ? "Lihat & cetak invoice" : "Lihat bukti saldo"}
+                        >
+                          <FileText className="size-3.5" /> Lihat
+                        </a>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -279,7 +316,7 @@ export default function BillingPage() {
               <div>
                 <h2 className="text-xl font-medium text-ink">Isi Saldo</h2>
                 <p className="mt-1 text-sm text-copy">
-                  Pilih nominal atau masukkan sendiri.
+                  Ajukan nominal top-up. Saldo masuk setelah dikonfirmasi admin.
                 </p>
               </div>
               <button
