@@ -14,17 +14,22 @@ import {
   Trash2,
   Loader2,
   TriangleAlert,
+  RefreshCw,
+  BellRing,
 } from "lucide-react";
 import {
   listVps,
   createVps,
   setVpsStatus,
   deleteVps,
+  renewVps,
+  getNextDueAt,
+  daysUntilDue,
   type VpsServer,
 } from "@/lib/vps-service";
 import { purchase, refundPurchase } from "@/lib/wallet-service";
-import { rupiah, isDemoMode } from "@/lib/common";
-import { VPS_PLANS, REGIONS, OS_OPTIONS } from "@/lib/plans";
+import { rupiah, isDemoMode, formatTanggal } from "@/lib/common";
+import { VPS_PLANS, REGIONS, OS_OPTIONS, findPlan } from "@/lib/plans";
 
 
 
@@ -84,10 +89,11 @@ export default function VpsPage() {
       return;
     }
     const rect = button.getBoundingClientRect();
-    const menuHeight = 96;
+    const menuHeight = 160;
+    const menuWidth = 208;
     const spaceBelow = window.innerHeight - rect.bottom;
     const top = spaceBelow < menuHeight + 8 ? rect.top - menuHeight - 4 : rect.bottom + 4;
-    setOpenMenu({ id, top, left: rect.right - 176 });
+    setOpenMenu({ id, top, left: rect.right - menuWidth });
   };
 
   const createServer = async () => {
@@ -152,6 +158,34 @@ export default function VpsPage() {
     }
   };
 
+  const renewServer = async (s: VpsServer) => {
+    const plan = findPlan(s.plan);
+    if (
+      !confirm(
+        `Perpanjang "${s.name}" (${s.plan}) 1 bulan seharga ${rupiah(plan.price)}? Saldo akan dipotong.`,
+      )
+    ) {
+      return;
+    }
+    setError(null);
+    setActionBusy(s.id);
+    try {
+      const description = `Perpanjangan VPS ${s.plan} — ${s.name}`;
+      await purchase(plan.price, description);
+      try {
+        const updated = await renewVps(s.id);
+        setServers((prev) => prev.map((p) => (p.id === s.id ? updated : p)));
+      } catch (renewError) {
+        await refundPurchase(description).catch(() => {});
+        throw renewError;
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Gagal memperpanjang VPS");
+    } finally {
+      setActionBusy(null);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -185,6 +219,32 @@ export default function VpsPage() {
         </div>
       )}
 
+      {!loading && (() => {
+        const dueSoon = servers
+          .map((s) => ({ s, days: daysUntilDue(s) }))
+          .filter((x) => x.days <= 3)
+          .sort((a, b) => a.days - b.days);
+        if (dueSoon.length === 0) return null;
+        return (
+          <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+            <BellRing className="mt-0.5 size-4 shrink-0 text-amber-600" />
+            <div className="text-xs leading-5 text-amber-900">
+              <p className="font-medium">Pengingat jatuh tempo</p>
+              <p className="mt-0.5">
+                {dueSoon
+                  .slice(0, 3)
+                  .map(({ s, days }) =>
+                    `${s.name} (${days < 0 ? `lewat ${Math.abs(days)} hari` : days === 0 ? "hari ini" : `${days} hari lagi`})`,
+                  )
+                  .join(", ")}
+                {dueSoon.length > 3 ? `, dan ${dueSoon.length - 3} lainnya.` : "."}
+                {" "}Perpanjang dari menu aksi agar layanan tetap aktif.
+              </p>
+            </div>
+          </div>
+        );
+      })()}
+
       {loading ? (
         <div className="grid place-items-center rounded-2xl border border-line bg-white py-20">
           <Loader2 className="size-6 animate-spin text-brand" />
@@ -215,6 +275,7 @@ export default function VpsPage() {
                 <th className="hidden px-5 py-3 font-medium sm:table-cell">Paket</th>
                 <th className="hidden px-5 py-3 font-medium md:table-cell">Wilayah</th>
                 <th className="px-5 py-3 font-medium">Status</th>
+                <th className="hidden px-5 py-3 font-medium lg:table-cell">Jatuh Tempo</th>
                 <th className="w-10 px-5 py-3" />
               </tr>
             </thead>
@@ -243,6 +304,13 @@ export default function VpsPage() {
                         </span>
                       )}
                     </p>
+                    <p className="mt-1 text-[11px] text-copy lg:hidden">
+                      Jatuh tempo: {getNextDueAt(s).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}
+                      {" · "}
+                      <span className={daysUntilDue(s) < 0 ? "font-medium text-red-600" : daysUntilDue(s) <= 3 ? "font-medium text-amber-700" : ""}>
+                        {(() => { const d = daysUntilDue(s); return d < 0 ? `lewat ${Math.abs(d)} hari` : d === 0 ? "hari ini" : `${d} hari lagi`; })()}
+                      </span>
+                    </p>
                   </td>
                   <td className="hidden px-5 py-3.5 text-copy sm:table-cell">{s.plan}</td>
                   <td className="hidden px-5 py-3.5 text-copy md:table-cell">{s.region}</td>
@@ -261,6 +329,34 @@ export default function VpsPage() {
                       />
                       {s.status === "running" ? "Berjalan" : "Berhenti"}
                     </span>
+                  </td>
+                  <td className="hidden px-5 py-3.5 lg:table-cell">
+                    {(() => {
+                      const days = daysUntilDue(s);
+                      const due = getNextDueAt(s);
+                      const tone =
+                        days < 0
+                          ? "text-red-600 bg-red-50"
+                          : days <= 3
+                            ? "text-amber-700 bg-amber-50"
+                            : "text-copy bg-surface";
+                      const label =
+                        days < 0
+                          ? `Lewat ${Math.abs(days)} hari`
+                          : days === 0
+                            ? "Hari ini"
+                            : `${days} hari lagi`;
+                      return (
+                        <div>
+                          <p className="text-sm text-ink">
+                            {due.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}
+                          </p>
+                          <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${tone}`}>
+                            {label}
+                          </span>
+                        </div>
+                      );
+                    })()}
                   </td>
                   <td className="px-5 py-3.5">
                     <button
@@ -292,9 +388,24 @@ export default function VpsPage() {
           <div
             ref={menuRef}
             role="menu"
-            className="fixed z-50 w-44 overflow-hidden rounded-xl border border-line bg-white shadow-lg"
-            style={{ top: openMenu.top, left: Math.max(8, openMenu.left) }}
+            className="fixed z-50 w-52 overflow-hidden rounded-xl border border-line bg-white shadow-lg"
+            style={{ top: openMenu.top, left: Math.max(8, openMenu.left - 32) }}
           >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpenMenu(null);
+                void renewServer(s);
+              }}
+              className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-ink hover:bg-surface"
+            >
+              <RefreshCw className="size-4 text-brand" />
+              <span>
+                Perpanjang 1 bulan
+                <span className="block text-[11px] text-copy">{rupiah(findPlan(s.plan).price)}</span>
+              </span>
+            </button>
             <button
               type="button"
               role="menuitem"
@@ -302,7 +413,7 @@ export default function VpsPage() {
                 setOpenMenu(null);
                 void toggleStatus(s);
               }}
-              className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-ink hover:bg-surface"
+              className="flex w-full items-center gap-2 border-t border-line px-3 py-2.5 text-left text-sm text-ink hover:bg-surface"
             >
               {s.status === "running" ? (
                 <>

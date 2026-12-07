@@ -12,9 +12,10 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { MENU_ITEMS } from "@/lib/menu";
-import { listVps } from "@/lib/vps-service";
+import { listVps, daysUntilDue, type VpsServer } from "@/lib/vps-service";
 import { getBalance } from "@/lib/wallet-service";
 import { rupiah } from "@/lib/common";
+import { BellRing } from "lucide-react";
 
 const STATS = [
   { icon: Server, label: "VPS Aktif", href: "/dashboard/vps", soon: "Belum ada server", key: "vps", color: "blue" },
@@ -73,10 +74,19 @@ export default function DashboardPage() {
   const { user, unconfigured } = useAuth();
   const [vpsCount, setVpsCount] = useState<number | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
+  const [dueSoon, setDueSoon] = useState<{ s: VpsServer; days: number }[]>([]);
 
   useEffect(() => {
     listVps()
-      .then((s) => setVpsCount(s.filter((x) => x.status === "running").length))
+      .then((s) => {
+        setVpsCount(s.filter((x) => x.status === "running").length);
+        setDueSoon(
+          s
+            .map((sv) => ({ s: sv, days: daysUntilDue(sv) }))
+            .filter((x) => x.days <= 7)
+            .sort((a, b) => a.days - b.days),
+        );
+      })
       .catch(() => setVpsCount(0));
     getBalance()
       .then(setBalance)
@@ -126,6 +136,31 @@ export default function DashboardPage() {
           </p>
         )}
       </div>
+
+      {dueSoon.length > 0 && (
+        <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
+          <BellRing className="mt-0.5 size-4 shrink-0 text-amber-600" />
+          <div className="flex-1 text-sm text-amber-900">
+            <p className="font-medium">Pengingat jatuh tempo VPS</p>
+            <p className="mt-0.5 text-xs leading-5">
+              {dueSoon
+                .slice(0, 3)
+                .map(
+                  ({ s, days }) =>
+                    `${s.name} (${days < 0 ? `lewat ${Math.abs(days)} hari` : days === 0 ? "hari ini" : `${days} hari lagi`})`,
+                )
+                .join(", ")}
+              {dueSoon.length > 3 ? `, dan ${dueSoon.length - 3} lainnya.` : "."}
+            </p>
+          </div>
+          <Link
+            href="/dashboard/vps"
+            className="shrink-0 rounded-full border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100"
+          >
+            Lihat VPS
+          </Link>
+        </div>
+      )}
 
       {/* Statistik */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
