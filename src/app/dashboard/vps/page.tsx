@@ -276,6 +276,7 @@ export default function VpsPage() {
                 <th className="hidden px-5 py-3 font-medium md:table-cell">Wilayah</th>
                 <th className="px-5 py-3 font-medium">Status</th>
                 <th className="hidden px-5 py-3 font-medium lg:table-cell">Jatuh Tempo</th>
+                <th className="px-5 py-3 font-medium">Perpanjang</th>
                 <th className="w-10 px-5 py-3" />
               </tr>
             </thead>
@@ -357,6 +358,22 @@ export default function VpsPage() {
                         </div>
                       );
                     })()}
+                  </td>
+                  <td className="px-5 py-3.5">
+                    <button
+                      type="button"
+                      onClick={() => renewServer(s)}
+                      disabled={actionBusy === s.id}
+                      className="inline-flex flex-col items-start gap-0.5 rounded-full border border-brand/30 bg-brand-pale px-3 py-1.5 text-left transition-colors hover:bg-brand hover:text-white disabled:opacity-50 group/renew"
+                      title={`Perpanjang ${s.plan} 1 bulan — saldo akan dipotong`}
+                    >
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-brand group-hover/renew:text-white">
+                        <RefreshCw className="size-3.5" /> Perpanjang
+                      </span>
+                      <span className="text-[11px] text-copy group-hover/renew:text-white/80">
+                        {rupiah(findPlan(s.plan).price)} / bln
+                      </span>
+                    </button>
                   </td>
                   <td className="px-5 py-3.5">
                     <button
