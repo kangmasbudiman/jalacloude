@@ -248,3 +248,21 @@ export async function adminSetTopupStatus(
   const json = (await res.json().catch(() => ({}))) as { error?: string };
   if (!res.ok) throw new Error(json.error ?? "Gagal memperbarui status top-up.");
 }
+
+/** Hapus transaksi yang belum lunas (pending/rejected) — khusus admin */
+export async function adminDeleteTransaction(id: string): Promise<void> {
+  if (isDemoMode || !supabase) {
+    lsSave(lsAll().filter((t) => t.id !== id));
+    return;
+  }
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Sesi login tidak ditemukan.");
+  const res = await fetch("/api/admin/transactions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ action: "delete", id }),
+  });
+  const json = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) throw new Error(json.error ?? "Gagal menghapus transaksi.");
+}

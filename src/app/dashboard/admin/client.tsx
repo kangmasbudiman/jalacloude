@@ -33,7 +33,7 @@ import {
   type Invoice,
   type Profile,
 } from "@/lib/invoice-service";
-import { adminSetTopupStatus } from "@/lib/wallet-service";
+import { adminDeleteTransaction, adminSetTopupStatus } from "@/lib/wallet-service";
 import { listVpsOfClient, type VpsServer } from "@/lib/vps-service";
 import { findPlan } from "@/lib/plans";
 import { rupiah, formatTanggal, deskripsiBersih } from "@/lib/common";
@@ -244,6 +244,22 @@ export default function AdminPage() {
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal mengubah status invoice");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const hapusTransaksi = async (p: ClientPayment) => {
+    if (!confirm(`Hapus riwayat "${deskripsiBersih(p.description)}" (${rupiah(p.amount)})? Tindakan ini tidak bisa dibatalkan.`)) return;
+    setError(null);
+    setDone(null);
+    setBusy(true);
+    try {
+      await adminDeleteTransaction(p.id);
+      setPayments((prev) => prev.filter((x) => x.id !== p.id));
+      setDone("Riwayat transaksi dihapus.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Gagal menghapus transaksi");
     } finally {
       setBusy(false);
     }
@@ -605,7 +621,25 @@ export default function AdminPage() {
                                 >
                                   <X className="size-3" /> Tolak
                                 </button>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => hapusTransaksi(p)}
+                                  title="Hapus riwayat"
+                                  className="inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-1 text-[11px] font-medium text-copy hover:bg-surface disabled:opacity-50"
+                                >
+                                  <Trash2 className="size-3" /> Hapus
+                                </button>
                               </div>
+                            ) : rejected ? (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => hapusTransaksi(p)}
+                                className="inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-1 text-[11px] font-medium text-copy hover:bg-surface disabled:opacity-50"
+                              >
+                                <Trash2 className="size-3" /> Hapus
+                              </button>
                             ) : (
                               <span className="text-xs text-copy">—</span>
                             )}
