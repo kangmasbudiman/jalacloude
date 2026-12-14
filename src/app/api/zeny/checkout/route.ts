@@ -49,7 +49,7 @@ export async function POST(request: Request) {
 
   const { data: tx, error: txError } = await sb
     .from("wallet_transactions")
-    .select("id, kind, amount, description, status, payment_link")
+    .select("id, kind, amount, description, purchase_description, status, payment_link")
     .eq("id", transactionId)
     .maybeSingle();
   if (txError || !tx) {
@@ -89,10 +89,11 @@ export async function POST(request: Request) {
 
   try {
     const link = await createPaymentLink({
-      name: `Jala Cloud — ${String(tx.description ?? "Top-up saldo")}`,
+      // Judul singkat tanpa deskripsi tambahan: halaman Zeny sudah mengulang
+      // judul ini di kalimat "Bayar dengan aman ke …", jadi teks lain jadi berulang.
+      name: `Jala Cloud — ${judulTagihan(tx.purchase_description, tx.description)}`,
       amount,
       reference: tx.id,
-      description: `Pembayaran ${tx.description} — Jala Cloud`,
       expiresAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
       successRedirectUrl: `${origin}/invoice/${tx.id}`,
     });
@@ -117,4 +118,12 @@ export async function POST(request: Request) {
     console.error("zeny/checkout:", e);
     return Response.json({ error: "Gagal membuat pembayaran Zeny. Coba lagi." }, { status: 502 });
   }
+}
+
+/** "Pembayaran VPS Jala Pro — langganan bulanan" → "VPS Jala Pro (1 bulan)"; selain itu "Top-up saldo" */
+function judulTagihan(purchase: string | null, description: string | null): string {
+  const plan = String(purchase ?? "").match(/Jala (Mini|Pro|Max)/)?.[0];
+  if (plan) return `VPS ${plan} (1 bulan)`;
+  if (purchase) return String(purchase).replace(/^Pembayaran\s+/i, "").slice(0, 80);
+  return /top-?up/i.test(String(description ?? "")) || !description ? "Top-up saldo" : String(description).slice(0, 80);
 }
