@@ -1,5 +1,6 @@
 "use client";
 
+import { JalaLogo } from "@/components/jala-logo";
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -45,10 +46,7 @@ function LoginCard() {
       <div className="max-w-md w-full space-y-6 rounded-2xl border border-line bg-white p-8 pt-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
         <div className="text-center">
           <Link href="/" className="inline-flex items-center gap-2">
-            <span className="grid size-9 place-items-center rounded-lg bg-brand text-sm font-bold text-white">
-              J
-            </span>
-            <span className="text-lg font-semibold text-ink">Jala Cloud</span>
+            <JalaLogo markClassName="h-10 w-auto" textClassName="text-2xl" />
           </Link>
           <h2 className="mt-4 text-3xl font-medium text-ink">Selamat datang</h2>
           <p className="mt-2 text-sm text-copy">

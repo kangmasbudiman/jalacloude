@@ -1,5 +1,6 @@
 "use client";
 
+import { JalaLogo } from "@/components/jala-logo";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
@@ -21,12 +22,7 @@ export function Header() {
     <header className="sticky top-0 z-40 border-b border-line bg-white/85 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
         <Link href="/" className="flex items-center gap-2">
-          <span className="grid size-8 place-items-center rounded-lg bg-brand text-sm font-bold text-white">
-            J
-          </span>
-          <span className="text-lg font-semibold tracking-tight text-ink">
-            Jala Cloud
-          </span>
+          <JalaLogo />
         </Link>
 
         <nav className="hidden items-center gap-7 text-sm text-copy md:flex">

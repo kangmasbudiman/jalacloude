@@ -1,3 +1,4 @@
+import { JalaLogo } from "@/components/jala-logo";
 import Link from "next/link";
 
 export function SiteFooter() {
@@ -5,7 +6,7 @@ export function SiteFooter() {
     <footer className="border-t border-line bg-white">
       <div className="mx-auto grid max-w-6xl gap-8 px-5 py-10 text-sm text-copy sm:px-8 md:grid-cols-3">
         <div>
-          <p className="font-medium text-ink">Jala Cloud</p>
+          <JalaLogo markClassName="h-7 w-auto" textClassName="text-lg" />
           <p className="mt-2 leading-relaxed">
             Layanan cloud VPS untuk kebutuhan website dan aplikasi.
           </p>

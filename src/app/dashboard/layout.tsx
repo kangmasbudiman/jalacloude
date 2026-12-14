@@ -1,5 +1,6 @@
 "use client";
 
+import { JalaLogo } from "@/components/jala-logo";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -61,14 +62,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     <div className="flex h-full flex-col">
       <div className="flex h-16 items-center justify-between px-4">
         <Link href="/dashboard" className="flex items-center gap-2">
-          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand text-sm font-bold text-white">
-            J
-          </span>
-          {!collapsed && (
-            <span className="text-lg font-semibold tracking-tight text-ink">
-              Jala Cloud
-            </span>
-          )}
+          <JalaLogo showText={!collapsed} />
         </Link>
         <button
           type="button"
