@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import {
   listVps,
-  createVps,
+  orderVps,
   setVpsStatus,
   deleteVps,
   renewVps,
@@ -27,7 +27,6 @@ import {
   daysUntilDue,
   type VpsServer,
 } from "@/lib/vps-service";
-import { purchase, refundPurchase } from "@/lib/wallet-service";
 import { rupiah, isDemoMode, formatTanggal } from "@/lib/common";
 import { VPS_PLANS, REGIONS, OS_OPTIONS, findPlan } from "@/lib/plans";
 
@@ -100,26 +99,16 @@ export default function VpsPage() {
     setError(null);
     const chosen = VPS_PLANS[plan];
     const serverName = name.trim() || `jala-${Math.random().toString(36).slice(2, 6)}`;
-    const description = `Pembelian VPS ${chosen.name} — ${serverName}`;
 
     try {
-      // cek & kurangi saldo dulu
-      await purchase(chosen.price, description);
-      try {
-        const server = await createVps({
-          name: serverName,
-          plan: chosen.name,
-          os: OS_OPTIONS[osIndex],
-          region: REGIONS[region],
-          ip: "",
-          status: "running",
-        });
-        setServers((prev) => [server, ...prev]);
-      } catch (dbError) {
-        // gagal simpan → kembalikan saldo
-        await refundPurchase(description).catch(() => {});
-        throw dbError;
-      }
+      // potong saldo + buat server sekaligus di server
+      const server = await orderVps({
+        name: serverName,
+        plan: chosen.name,
+        os: OS_OPTIONS[osIndex],
+        region: REGIONS[region],
+      });
+      setServers((prev) => [server, ...prev]);
       setCreating(false);
       setStep(0);
       setName("");
@@ -170,15 +159,8 @@ export default function VpsPage() {
     setError(null);
     setActionBusy(s.id);
     try {
-      const description = `Perpanjangan VPS ${s.plan} — ${s.name}`;
-      await purchase(plan.price, description);
-      try {
-        const updated = await renewVps(s.id);
-        setServers((prev) => prev.map((p) => (p.id === s.id ? updated : p)));
-      } catch (renewError) {
-        await refundPurchase(description).catch(() => {});
-        throw renewError;
-      }
+      const updated = await renewVps(s.id);
+      setServers((prev) => prev.map((p) => (p.id === s.id ? updated : p)));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal memperpanjang VPS");
     } finally {

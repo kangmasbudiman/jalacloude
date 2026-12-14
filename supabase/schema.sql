@@ -42,13 +42,14 @@ create table if not exists public.wallet_transactions (
 
 alter table public.wallet_transactions enable row level security;
 
+-- User hanya boleh MEMBACA transaksinya; penulisan lewat API server (service role)
 drop policy if exists "wallet_transactions_user_all" on public.wallet_transactions;
-create policy "wallet_transactions_user_all"
+drop policy if exists "wallet_transactions_user_read" on public.wallet_transactions;
+create policy "wallet_transactions_user_read"
   on public.wallet_transactions
-  for all
+  for select
   to authenticated
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
+  using (auth.uid() = user_id);
 
 -- Index bantu -------------------------------------------------
 create index if not exists vps_servers_user_idx on public.vps_servers (user_id);

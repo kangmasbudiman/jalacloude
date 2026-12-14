@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { CheckCircle2, CreditCard, Loader2, TriangleAlert } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { topUpAndPayVps } from "@/lib/wallet-service";
@@ -8,14 +9,16 @@ import { VPS_PLANS } from "@/lib/plans";
 import { rupiah } from "@/lib/common";
 
 /**
- * Top-up saldo + catat pembayaran VPS sekaligus (langsung ke Supabase).
- * Bisa dipakai untuk bayar/perpanjang sesuai paket yang dipilih.
+ * Top-up & Bayar VPS: buat tagihan top-up sesuai paket, lalu arahkan ke
+ * halaman invoice untuk dibayar lewat Zeny. Setelah lunas, server otomatis
+ * mencatat pembayaran VPS dan menandai invoice yang cocok sebagai lunas.
  */
 export function QuickPayVps({
   onPaid,
 }: {
   onPaid?: () => void | Promise<void>;
 }) {
+  const router = useRouter();
   const { session, loading, unconfigured, isAdmin } = useAuth();
   const [planName, setPlanName] = useState<string>(VPS_PLANS[1]?.name ?? VPS_PLANS[0].name);
   const [busy, setBusy] = useState(false);
@@ -32,14 +35,15 @@ export function QuickPayVps({
     setSuccess(null);
     setBusy(true);
     try {
-      await topUpAndPayVps(
+      const { topupId } = await topUpAndPayVps(
         plan.price,
         `Pembayaran VPS ${plan.name} — langganan bulanan`,
       );
       setSuccess(
-        `Top-up ${rupiah(plan.price)} dan pembayaran VPS ${plan.name} berhasil disimpan.`,
+        `Tagihan ${rupiah(plan.price)} untuk VPS ${plan.name} dibuat — membuka halaman pembayaran…`,
       );
       await onPaid?.();
+      router.push(`/invoice/${topupId}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal memproses pembayaran.");
     } finally {
@@ -57,7 +61,7 @@ export function QuickPayVps({
           <div>
             <h2 className="text-lg font-medium text-ink">Top-up &amp; Bayar VPS</h2>
             <p className="mt-1 max-w-lg text-sm text-copy">
-              Isi saldo sekaligus catat pembayaran VPS dalam satu langkah. Pilih paket sesuai VPS yang ingin dibayar/diperpanjang.
+              Pilih paket, bayar online lewat Zeny (QRIS, VA, e-wallet) — setelah lunas, saldo masuk dan pembayaran VPS tercatat otomatis.
             </p>
           </div>
         </div>

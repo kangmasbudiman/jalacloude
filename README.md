@@ -120,9 +120,10 @@ src/
 1. **Tahap 2** — halaman Billing (saldo & top-up), tabel data VPS dari database, halaman detail VPS (restart/stop, metric)
 2. **Tahap 3** — guard middleware server-side (JWT Supabase) + backend provisioning
 3. **Tahap 4** — fitur tambahan: domain, storage, email, AI API
-4. **Pembayaran online Mayar** — invoice menampilkan blok "Bayar Online" (link + QRIS dinamis);
-   aktif setelah Mayar diverifikasi: isi `MAYAR_API_KEY` di env, jalankan `supabase/mayar-payment.sql`,
-   isi link statis di `/dashboard/settings` bila perlu. Webhook Mayar → auto top-up = tahap berikutnya.
+4. **Pembayaran online Zeny** — invoice top-up menampilkan tombol "Bayar Online" (Payment Link Zeny:
+   QRIS, VA, e-wallet). Webhook `/api/zeny/webhook` (`payment.paid`) otomatis menandai top-up lunas.
+   Isi `ZENY_SECRET_KEY`, `ZENY_API_URL`, `ZENY_WEBHOOK_SECRET`, jalankan `supabase/zeny-payment.sql`
+   (lihat README-DEPLOY.md).
 
 ---
 

@@ -93,50 +93,47 @@ export function daysUntilDue(server: VpsServer): number {
   return Math.round((end.getTime() - start.getTime()) / 86400000);
 }
 
-/** Buat server baru (ip & status diisi otomatis bila kosong) */
-export async function createVps(input: CreateVpsInput): Promise<VpsServer> {
+/** POST /api/vps dengan sesi user (aksi yang memotong saldo) */
+async function vpsApi(body: Record<string, unknown>): Promise<VpsServer> {
+  const { data } = await supabase!.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Sesi login tidak ditemukan. Silakan masuk lagi.");
+  const res = await fetch("/api/vps", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  });
+  const json = (await res.json().catch(() => ({}))) as { server?: VpsServer; error?: string };
+  if (!res.ok || !json.server) throw new Error(json.error ?? "Permintaan VPS gagal.");
+  return json.server;
+}
+
+/**
+ * Pesan server baru: saldo dipotong + server dibuat sekaligus di server
+ * (/api/vps). Harga ditentukan server dari paket. Mode demo: lokal.
+ */
+export async function orderVps(input: Omit<CreateVpsInput, "ip" | "status">): Promise<VpsServer> {
+  if (!isDemoMode && supabase) {
+    return vpsApi({ action: "order", ...input });
+  }
+  const { purchase } = await import("@/lib/wallet-service");
+  const { findPlan } = await import("@/lib/plans");
+  await purchase(findPlan(input.plan).price, `Pembelian VPS ${input.plan} — ${input.name}`);
   const now = new Date();
   const nextDue = addDays(now, 30);
-  const payload = {
+  const server: VpsServer = {
+    id: uid(),
+    user_id: await currentUserId(),
+    created_at: now.toISOString(),
+    port: null,
     ...input,
-    ip: input.ip || randomIp(),
-    status: input.status ?? ("running" as VpsStatus),
+    ip: randomIp(),
+    status: "running",
     due_day: nextDue.getDate(),
     next_due_at: nextDue.toISOString(),
   };
-
-  if (isDemoMode || !supabase) {
-    const userId = await currentUserId();
-    const server: VpsServer = {
-      id: uid(),
-      user_id: userId,
-      created_at: now.toISOString(),
-      port: null,
-      ...payload,
-    };
-    lsSet("vps", [server, ...lsGet<VpsServer[]>("vps", [])]);
-    return server;
-  }
-
-  // Coba dengan next_due_at; fallback jika kolom belum ada di DB.
-  let { data, error } = await supabase
-    .from("vps_servers")
-    .insert(payload)
-    .select()
-    .single();
-
-  if (error && /next_due_at|column/i.test(error.message)) {
-    const { next_due_at: _drop, ...legacy } = payload;
-    const retry = await supabase.from("vps_servers").insert(legacy).select().single();
-    data = retry.data;
-    error = retry.error;
-  }
-
-  if (error) {
-    console.error("createVps:", error.message);
-    throw new Error(`Gagal membuat server: ${error.message}`);
-  }
-  return data as VpsServer;
+  lsSet("vps", [server, ...lsGet<VpsServer[]>("vps", [])]);
+  return server;
 }
 
 /** Ubah status server (start/stop) */
@@ -165,46 +162,28 @@ export async function deleteVps(id: string): Promise<void> {
   if (error) throw new Error(`Gagal menghapus server: ${error.message}`);
 }
 
-/** Perpanjang VPS 30 hari dari jatuh tempo berikutnya (atau dari sekarang jika sudah lewat). */
+/**
+ * Perpanjang VPS 30 hari dari jatuh tempo berikutnya (atau dari sekarang jika
+ * sudah lewat). Saldo dipotong + jatuh tempo diubah sekaligus di server.
+ */
 export async function renewVps(id: string): Promise<VpsServer> {
-  const all = await listVps();
-  const server = all.find((s) => s.id === id);
+  if (!isDemoMode && supabase) {
+    return vpsApi({ action: "renew", id });
+  }
+  const server = lsGet<VpsServer[]>("vps", []).find((s) => s.id === id);
   if (!server) throw new Error("Server tidak ditemukan.");
+  const { purchase } = await import("@/lib/wallet-service");
+  const { findPlan } = await import("@/lib/plans");
+  await purchase(findPlan(server.plan).price, `Perpanjangan VPS ${server.plan} — ${server.name}`);
 
   const base = getNextDueAt(server);
   const now = new Date();
-  const from = base > now ? base : now;
-  const nextDue = addDays(from, 30);
-  const patch = {
-    next_due_at: nextDue.toISOString(),
-    due_day: nextDue.getDate(),
-    status: "running" as VpsStatus,
-  };
-
-  if (isDemoMode || !supabase) {
-    const next = lsGet<VpsServer[]>("vps", []).map((s) =>
-      s.id === id ? { ...s, ...patch } : s,
-    );
-    lsSet("vps", next);
-    const updated = next.find((s) => s.id === id);
-    if (!updated) throw new Error("Server tidak ditemukan.");
-    return updated;
-  }
-
-  let { data, error } = await supabase
-    .from("vps_servers")
-    .update(patch)
-    .eq("id", id)
-    .select()
-    .single();
-
-  if (error && /next_due_at|column/i.test(error.message)) {
-    const { next_due_at: _drop, ...legacy } = patch;
-    const retry = await supabase.from("vps_servers").update(legacy).eq("id", id).select().single();
-    data = retry.data;
-    error = retry.error;
-  }
-
-  if (error) throw new Error(`Gagal memperpanjang server: ${error.message}`);
-  return data as VpsServer;
+  const nextDue = addDays(base > now ? base : now, 30);
+  const next = lsGet<VpsServer[]>("vps", []).map((s) =>
+    s.id === id
+      ? { ...s, next_due_at: nextDue.toISOString(), due_day: nextDue.getDate(), status: "running" as VpsStatus }
+      : s,
+  );
+  lsSet("vps", next);
+  return next.find((s) => s.id === id)!;
 }

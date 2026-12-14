@@ -11,5 +11,5 @@ update public.vps_servers
 set next_due_at = created_at + interval '1 month'
 where next_due_at is null;
 
--- Izinkan user update server miliknya (untuk perpanjangan next_due_at)
--- (policy vps_servers_user_all for all sudah ada di schema.sql)
+-- Perpanjangan kini lewat /api/vps (service role) — lihat secure-services.sql
+-- (user tidak lagi boleh mengubah next_due_at sendiri)

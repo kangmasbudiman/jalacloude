@@ -12,8 +12,9 @@ export type InvoiceSettings = {
   contact_phone: string;
   /** Logo terunggah (data URL base64) — null = pakai monogram bawaan */
   logo_data: string | null;
-  /** Link pembayaran Mayar statis (opsional) — tampil di blok "Bayar Online" invoice.
-   *  Kosong = cukup pakai link dinamis per invoice (tombol "Buat Link Mayar"). */
+  /** Link pembayaran statis (opsional, mis. Payment Link Zeny tanpa nominal) — tampil di
+   *  blok "Bayar Online" invoice. Kosong = pakai link dinamis Zeny per invoice.
+   *  Nama kolom tetap "mayar_link" demi kompatibilitas data lama. */
   mayar_link: string;
 };
 
@@ -62,7 +63,7 @@ export async function saveInvoiceSettings(
     .upsert({ id: 1, ...value, updated_at: new Date().toISOString() });
   if (error) {
     // Kolom mayar_link belum dimigrasi → simpan tanpa field itu (jangan
-    // gagalkan seluruh penyimpanan pengaturan). Jalankan supabase/mayar-payment.sql.
+    // gagalkan seluruh penyimpanan pengaturan). Jalankan supabase/zeny-payment.sql.
     if (/mayar_link/i.test(error.message)) {
       const { mayar_link: _skip, ...rest } = value;
       const { error: e2 } = await supabase

@@ -34,16 +34,22 @@ semua environment (Production, Preview, Development):
 | `NEXT_PUBLIC_SUPABASE_URL` | `https://xxxx.supabase.co` |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | anon/publishable key Supabase |
 | `SUPABASE_SERVICE_ROLE_KEY` | service role key — dipakai `/api/invoice/mark-paid` untuk menandai invoice lunas otomatis setelah pembayaran via saldo |
-| `MAYAR_API_KEY` | *(opsional)* API key Mayar — aktifkan setelah akun diverifikasi |
-| `MAYAR_API_URL` | *(opsional)* `https://api.mayar.id/hl/v2` (default) atau `https://api.mayar.io/hl/v2` (sandbox) |
+| `ZENY_SECRET_KEY` | *(opsional)* Secret key Zeny — `sk_test_…` (Sandbox) atau `sk_live_…` (Production) |
+| `ZENY_API_URL` | *(opsional)* Base URL API Zeny — salin dari Dashboard Zeny → Developers (beda Sandbox/Production) |
+| `ZENY_WEBHOOK_SECRET` | *(opsional)* Secret endpoint webhook `whsec_…` (per environment) |
 
-> Pembayaran online di invoice butuh dua langkah tambahan (setelah Mayar diverifikasi):
-> 1. Set `MAYAR_API_KEY` di atas, lalu **Redeploy**.
-> 2. Jalankan `supabase/mayar-payment.sql` di Supabase SQL Editor (menambah kolom
->    `mayar_link`, `payment_link`, `payment_qr`).
-> Tombol **Buat Link & QRIS** di halaman invoice baru akan aktif setelah itu.
-> Tanpa keduanya, invoice tetap tampil normal — blok Bayar Online hanya menampilkan
-> rekening transfer + link statis (bila diisi di `/dashboard/settings`).
+> Pembayaran online (Zeny) butuh langkah tambahan:
+> 1. Isi tiga env Zeny di atas, lalu **Redeploy**.
+> 2. Jalankan `supabase/zeny-payment.sql` di Supabase SQL Editor (menambah kolom
+>    `payment_link`, `payment_link_id`, `payment_id`, `paid_at`).
+>    Lalu jalankan `supabase/secure-wallet.sql` — **wajib**: mengunci saldo agar hanya bisa
+>    diubah lewat server (webhook Zeny / konfirmasi admin) dan pengaturan invoice hanya oleh admin.
+>    Terakhir jalankan `supabase/secure-services.sql` — **wajib**: VPS hanya bisa dipesan/diperpanjang
+>    lewat `/api/vps` (saldo dipotong di server), domain & DNS tidak bisa diubah sembarangan dari browser.
+> 3. Di Dashboard Zeny → Developers → Webhooks, tambahkan endpoint
+>    `https://<domain>/api/zeny/webhook` dengan event `payment.paid`, salin secret-nya ke `ZENY_WEBHOOK_SECRET`.
+> 4. Uji di Sandbox: buat top-up → Bayar Online → tekan **Paid** di panel Sandbox → invoice jadi Lunas.
+> 5. Go live: ganti ke `sk_live_…`, base URL & webhook secret Production (bisnis harus sudah terverifikasi).
 
 Lalu **Deployments → teratas → ⋯ Redeploy**.
 Wajib redeploy — nilai env baru hanya membeku (bake) ke build baru.

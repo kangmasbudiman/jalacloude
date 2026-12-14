@@ -11,10 +11,12 @@ export type WalletTransaction = {
   description: string;
   status: string;
   created_at: string;
-  /** Link pembayaran Mayar (dinamis, dibuat lewat /api/mayar/checkout) */
+  /** Link checkout Zeny (dinamis, dibuat lewat /api/zeny/checkout) */
   payment_link?: string | null;
-  /** URL gambar QRIS dinamis untuk nominal transaksi ini */
+  /** @deprecated peninggalan Mayar, tidak dipakai lagi */
   payment_qr?: string | null;
+  /** Top-up "Top-up & Bayar VPS": pembelian yang dicatat otomatis setelah lunas */
+  purchase_description?: string | null;
 };
 
 function uid(): string {
@@ -83,22 +85,21 @@ export function invoiceNumber(t: WalletTransaction): string {
 /** Ajukan pengisian saldo (menunggu konfirmasi admin). */
 export async function topUp(amount: number, description = "Pengisian saldo"): Promise<void> {
   if (amount <= 0) throw new Error("Nominal top-up harus lebih dari 0");
-  await insertTx({ kind: "topup", amount, description, status: "pending" });
+  await insertTx({ kind: "topup", amount, description });
 }
 
 /**
- * Top-up + bayar VPS dalam satu aksi (sekali klik).
+ * "Top-up & Bayar VPS": buat tagihan top-up (pending) yang membawa deskripsi
+ * pembelian. Pelanggan membayar lewat Zeny di halaman invoice; setelah lunas
+ * (webhook Zeny / konfirmasi admin) server otomatis mencatat pembelian VPS
+ * dan menandai invoice yang cocok sebagai lunas.
  *
- * WAJIB SUPABASE: tidak ada fallback localStorage. Dua baris
- * `wallet_transactions` ditulis langsung ke Supabase — top-up (uang masuk,
- * terlihat admin) lalu purchase (pembayaran VPS, dipakai untuk melunasi
- * invoice yang cocok). Bila purchase gagal, top-up dihapus kembali supaya
- * tidak saldo menggantung.
+ * WAJIB SUPABASE. Mengembalikan ID top-up → arahkan user ke /invoice/<id>.
  */
 export async function topUpAndPayVps(
   amount: number,
   description: string,
-): Promise<{ topupId: string; purchaseId: string }> {
+): Promise<{ topupId: string }> {
   if (isDemoMode || !supabase) {
     throw new Error(
       "Pembayaran ini wajib Supabase. Isi NEXT_PUBLIC_SUPABASE_URL dan NEXT_PUBLIC_SUPABASE_ANON_KEY di .env.local, jalankan supabase/schema.sql, lalu restart server.",
@@ -117,17 +118,9 @@ export async function topUpAndPayVps(
     kind: "topup",
     amount,
     description: `Top-up saldo — ${description}`,
+    purchaseDescription: description,
   });
-
-  try {
-    const purchaseId = await insertTx({ kind: "purchase", amount, description });
-    await tandaiInvoiceSetelahBayar(amount);
-    return { topupId, purchaseId };
-  } catch (e) {
-    // Batalkan top-up bila pembayaran gagal, agar saldo tidak bertambah sia-sia.
-    await supabase.from("wallet_transactions").delete().eq("id", topupId);
-    throw e;
-  }
+  return { topupId };
 }
 
 /** Tandai invoice tagihan yang cocok sebagai lunas (best-effort, boleh gagal) */
@@ -155,32 +148,18 @@ async function tandaiInvoiceSetelahBayar(amount: number): Promise<void> {
   }
 }
 
-/** Catat pembelian. return pakai throw bila saldo kurang */
-export async function purchase(amount: number, description: string): Promise<void> {
+/**
+ * Catat pembelian dari saldo. Saldo diperiksa ulang di server (/api/wallet);
+ * throw bila saldo kurang. Mengembalikan ID pembelian.
+ */
+export async function purchase(amount: number, description: string): Promise<string> {
   const saldo = await getBalance();
   if (saldo < amount) {
     throw new Error(`Saldo tidak cukup. Sisa saldo: Rp ${new Intl.NumberFormat("id-ID").format(saldo)} — silakan isi saldo terlebih dahulu.`);
   }
-  await insertTx({ kind: "purchase", amount, description });
+  const id = await insertTx({ kind: "purchase", amount, description });
   await tandaiInvoiceSetelahBayar(amount);
-}
-
-/** Refund/pembatalan pembelian: hapus supaya saldo balik (mode sederhana) */
-export async function refundPurchase(descriptionPrefix: string): Promise<void> {
-  if (isDemoMode || !supabase) {
-    lsSave(
-      lsAll().filter(
-        (t) => !(t.kind === "purchase" && t.description.startsWith(descriptionPrefix)),
-      ),
-    );
-    return;
-  }
-  const { error } = await supabase
-    .from("wallet_transactions")
-    .delete()
-    .like("description", `${descriptionPrefix}%`)
-    .eq("kind", "purchase");
-  if (error) throw new Error(`Gagal me-refund: ${error.message}`);
+  return id;
 }
 
 async function insertTx(input: {
@@ -188,20 +167,24 @@ async function insertTx(input: {
   amount: number;
   description: string;
   status?: string;
+  /** Hanya top-up: pembelian yang dicatat otomatis setelah top-up lunas */
+  purchaseDescription?: string;
 }): Promise<string> {
   if (isDemoMode || !supabase) {
+    const { purchaseDescription: _pd, ...rest } = input;
     const tx: WalletTransaction = {
       id: uid(),
       user_id: "demo",
       status: "success",
       created_at: new Date().toISOString(),
-      ...input,
+      ...rest,
     };
     lsSave([tx, ...lsAll()]);
     return tx.id;
   }
   // Simpan lewat API server (service role) — user_id diambil dari JWT yang
-  // terverifikasi, dan insert tidak terhalang RLS policy client.
+  // terverifikasi. Server yang menentukan status (top-up selalu pending,
+  // pembelian butuh saldo cukup); client tidak punya hak tulis (RLS).
   const { data: sessionData } = await supabase.auth.getSession();
   const token = sessionData.session?.access_token;
   if (!token) throw new Error("Sesi login tidak ditemukan. Silakan masuk dengan Google lagi.");

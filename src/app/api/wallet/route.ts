@@ -1,60 +1,72 @@
-import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { balanceOf, serviceClient, userFromRequest } from "@/lib/server/wallet-admin";
 
-/** Catat transaksi dompet lewat server (service role) agar tidak bergantung RLS insert client. */
-export async function POST(req: NextRequest) {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!supabaseUrl || !anonKey || !serviceKey) {
-    return NextResponse.json({ error: "Konfigurasi Supabase server belum lengkap." }, { status: 500 });
+/** Batas atas nominal per transaksi (Rp 100 juta) — cegah input tak wajar */
+const MAKS_NOMINAL = 100_000_000;
+
+/**
+ * POST /api/wallet — catat transaksi dompet milik user yang login.
+ *
+ * Aturan keamanan (server yang menentukan, bukan client):
+ * - topup   → SELALU "pending". Jadi "success" hanya lewat webhook Zeny
+ *             (/api/zeny/webhook) atau konfirmasi admin (/api/admin/topup).
+ *             `purchaseDescription` opsional: setelah top-up lunas, webhook
+ *             otomatis mencatat pembelian ini (alur "Top-up & Bayar VPS").
+ * - purchase → "success" hanya bila saldo (dihitung di server) mencukupi.
+ */
+export async function POST(request: Request) {
+  const admin = serviceClient();
+  if (!admin) {
+    return Response.json({ error: "Konfigurasi Supabase server belum lengkap." }, { status: 500 });
   }
+  const user = await userFromRequest(request);
+  if (!user) return Response.json({ error: "Silakan login terlebih dahulu." }, { status: 401 });
 
-  const auth = req.headers.get("authorization") ?? "";
-  const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
-  if (!token) return NextResponse.json({ error: "Silakan login terlebih dahulu." }, { status: 401 });
-
-  // Verifikasi sesi user dari JWT
-  const caller = createClient(supabaseUrl, anonKey, {
-    global: { headers: { Authorization: `Bearer ${token}` } },
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  const { data: userData, error: userErr } = await caller.auth.getUser();
-  if (userErr || !userData.user) {
-    return NextResponse.json({ error: "Sesi tidak valid." }, { status: 401 });
-  }
-
-  const body = (await req.json().catch(() => ({}))) as {
+  const body = (await request.json().catch(() => ({}))) as {
     kind?: string;
     amount?: number;
     description?: string;
-    status?: string;
+    purchaseDescription?: string;
   };
+  const amount = Math.round(Number(body.amount));
+  const description = String(body.description ?? "").trim().slice(0, 300);
   if (
     (body.kind !== "topup" && body.kind !== "purchase") ||
-    !(Number(body.amount) > 0) ||
-    !body.description
+    !(amount > 0 && amount <= MAKS_NOMINAL) ||
+    !description
   ) {
-    return NextResponse.json({ error: "Data transaksi tidak valid." }, { status: 400 });
+    return Response.json({ error: "Data transaksi tidak valid." }, { status: 400 });
   }
 
-  const admin = createClient(supabaseUrl, serviceKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  const { data, error } = await admin
-    .from("wallet_transactions")
-    .insert({
-      user_id: userData.user.id,
-      kind: body.kind,
-      amount: Math.round(Number(body.amount)),
-      description: body.description,
-      status: body.status === "pending" ? "pending" : "success",
-    })
-    .select("id")
-    .single();
+  if (body.kind === "purchase") {
+    const saldo = await balanceOf(admin, user.id).catch(() => null);
+    if (saldo === null) {
+      return Response.json({ error: "Gagal memeriksa saldo." }, { status: 500 });
+    }
+    if (saldo < amount) {
+      return Response.json(
+        {
+          error: `Saldo tidak cukup. Sisa saldo: Rp ${new Intl.NumberFormat("id-ID").format(saldo)} — silakan isi saldo terlebih dahulu.`,
+        },
+        { status: 402 },
+      );
+    }
+  }
 
+  const row: Record<string, unknown> = {
+    user_id: user.id,
+    kind: body.kind,
+    amount,
+    description,
+    status: body.kind === "topup" ? "pending" : "success",
+  };
+  const purchaseDescription = String(body.purchaseDescription ?? "").trim().slice(0, 300);
+  if (body.kind === "topup" && purchaseDescription) {
+    row.purchase_description = purchaseDescription;
+  }
+
+  const { data, error } = await admin.from("wallet_transactions").insert(row).select("id").single();
   if (error) {
-    return NextResponse.json({ error: `Gagal menyimpan transaksi: ${error.message}` }, { status: 500 });
+    return Response.json({ error: `Gagal menyimpan transaksi: ${error.message}` }, { status: 500 });
   }
-  return NextResponse.json({ id: (data as { id: string }).id });
+  return Response.json({ id: (data as { id: string }).id });
 }

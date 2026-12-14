@@ -19,8 +19,8 @@ const FIELDS: { key: Exclude<keyof InvoiceSettings, "logo_data">; label: string;
   { key: "contact_phone", label: "Kontak Informasi", hint: "di bawah pilihan metode bayar" },
   {
     key: "mayar_link",
-    label: "Link Pembayaran Mayar (opsional)",
-    hint: "mis. https://mayar.id/namatoko — tampil sebagai tombol & QRIS di invoice. Kosongkan bila pakai link dinamis per invoice (tombol Buat Link & QRIS di halaman invoice).",
+    label: "Link Pembayaran Statis (opsional)",
+    hint: "mis. Payment Link Zeny tanpa nominal dari dashboard Zeny — tampil sebagai tombol Bayar Online di invoice. Kosongkan bila pakai link dinamis per invoice (otomatis lunas lewat webhook).",
   },
 ];
 
@@ -175,14 +175,15 @@ export default function SettingsPage() {
             ))}
           </div>
           <p className="mx-5 mb-5 -mt-1 rounded-xl border border-brand/15 bg-brand-pale px-3.5 py-2.5 text-xs leading-5 text-brand">
-            <strong>Pembayaran online (Mayar):</strong> invoice sudah menampilkan tombol
-            Bayar Online + QRIS otomatis. <br />
-            • <strong>Link statis</strong> diisi di atas (pakai link produk/payment link dari
-            dashboard Mayar). <br />
-            • <strong>Link dinamis per invoice</strong> (nominal pas, tersimpan per transaksi)
-            aktif setelah <code className="font-mono">MAYAR_API_KEY</code> diisi di Environment
-            Variables Vercel + tabel <code className="font-mono">supabase/mayar-payment.sql</code>{" "}
-            dijalankan. Tombolnya tampil di halaman invoice.
+            <strong>Pembayaran online (Zeny):</strong> invoice top-up menampilkan tombol
+            Bayar Online (QRIS, Virtual Account, E-Wallet). <br />
+            • <strong>Link dinamis per invoice</strong> (nominal pas, lunas otomatis lewat webhook)
+            aktif setelah <code className="font-mono">ZENY_SECRET_KEY</code>,{" "}
+            <code className="font-mono">ZENY_API_URL</code> dan{" "}
+            <code className="font-mono">ZENY_WEBHOOK_SECRET</code> diisi di Environment Variables
+            Vercel + <code className="font-mono">supabase/zeny-payment.sql</code> dijalankan. <br />
+            • <strong>Link statis</strong> di atas hanya dipakai bila link dinamis belum dibuat
+            (tidak lunas otomatis).
           </p>
           <div className="flex items-center justify-end gap-3 border-t border-line bg-surface px-5 py-3.5">
             {saved && (

@@ -29,7 +29,6 @@ import {
   daysUntilDue,
   type VpsServer,
 } from "@/lib/vps-service";
-import { purchase, refundPurchase } from "@/lib/wallet-service";
 import { rupiah, formatTanggal, isDemoMode } from "@/lib/common";
 import { findPlan, planMetrics } from "@/lib/plans";
 
@@ -107,15 +106,8 @@ export default function VpsDetailClient({ id }: { id: string }) {
     setError(null);
     setBusy(true);
     try {
-      const description = `Perpanjangan VPS ${server.plan} — ${server.name}`;
-      await purchase(plan.price, description);
-      try {
-        const updated = await renewVps(server.id);
-        setServer(updated);
-      } catch (renewError) {
-        await refundPurchase(description).catch(() => {});
-        throw renewError;
-      }
+      const updated = await renewVps(server.id);
+      setServer(updated);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal memperpanjang VPS");
     } finally {

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { settleTopup } from "@/lib/server/wallet-admin";
 
 export async function POST(req: NextRequest) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -58,6 +59,24 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Hanya top-up yang bisa dikonfirmasi." }, { status: 400 });
   }
 
+  if (status === "success") {
+    // Lunaskan lewat helper yang sama dengan webhook Zeny (sekalian catat
+    // pembelian untuk alur "Top-up & Bayar VPS").
+    try {
+      await settleTopup(admin, id);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Gagal memperbarui.";
+      return NextResponse.json({ error: msg }, { status: 500 });
+    }
+    return NextResponse.json({ ok: true });
+  }
+
+  if (tx.status === "success") {
+    return NextResponse.json(
+      { error: "Top-up yang sudah lunas tidak bisa ditolak." },
+      { status: 409 },
+    );
+  }
   const { error: upErr } = await admin
     .from("wallet_transactions")
     .update({ status })

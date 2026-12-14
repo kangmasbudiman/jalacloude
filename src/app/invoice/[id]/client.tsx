@@ -60,10 +60,8 @@ export default function InvoiceClient({ id }: { id: string }) {
   const [set, setSet] = useState<InvoiceSettings>(DEFAULT_INVOICE_SETTINGS);
   const [loading, setLoading] = useState(true);
 
-  // Pembayaran online (Mayar) — khusus tagihan yang belum dibayar via saldo
-  const [wa, setWa] = useState("");
+  // Pembayaran online (Zeny) — khusus tagihan top-up yang belum dibayar
   const [payLink, setPayLink] = useState<string | null>(null);
-  const [payQr, setPayQr] = useState<string | null>(null);
   const [payBusy, setPayBusy] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -80,7 +78,6 @@ export default function InvoiceClient({ id }: { id: string }) {
         setTx(t);
         setSet(s);
         setPayLink(t?.payment_link ?? null);
-        setPayQr(t?.payment_qr ?? null);
         const user = u?.data?.user;
         if (user) {
           setProfil({
@@ -95,12 +92,6 @@ export default function InvoiceClient({ id }: { id: string }) {
         setLoading(false);
       }
     })();
-    try {
-      const savedWa = localStorage.getItem("jala-wa");
-      if (savedWa) setWa(savedWa);
-    } catch {
-      /* abaikan */
-    }
   }, [id]);
 
   /** Link efektif: link dinamis per invoice, fallback link statis dari pengaturan */
@@ -111,12 +102,8 @@ export default function InvoiceClient({ id }: { id: string }) {
     setPayError(null);
     if (isDemoMode) {
       setPayError(
-        "Mode demo — pembuatan link Mayar hanya aktif di produksi (Supabase + MAYAR_API_KEY).",
+        "Mode demo — pembuatan link Zeny hanya aktif di produksi (Supabase + ZENY_SECRET_KEY).",
       );
-      return;
-    }
-    if (!/^(\+62|62|0)8\d{6,13}$/.test(wa.replace(/[^\d+]/g, ""))) {
-      setPayError("Masukkan nomor WhatsApp yang valid (mis. 081234567890).");
       return;
     }
     setPayBusy(true);
@@ -125,29 +112,24 @@ export default function InvoiceClient({ id }: { id: string }) {
       const { data } = (await supabase?.auth.getSession()) ?? { data: { session: null } };
       const token = data?.session?.access_token;
       if (!token) throw new Error("Sesi tidak valid — silakan login ulang.");
-      const res = await fetch("/api/mayar/checkout", {
+      const res = await fetch("/api/zeny/checkout", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ transactionId: id, mobile: wa }),
+        body: JSON.stringify({ transactionId: id }),
       });
       const json = (await res.json().catch(() => null)) as
-        | { link?: string; qr?: string | null; error?: string }
+        | { link?: string; error?: string }
         | null;
       if (!res.ok || !json?.link) {
         throw new Error(json?.error ?? "Gagal membuat link pembayaran.");
       }
       setPayLink(json.link);
-      setPayQr(json.qr ?? null);
-      try {
-        localStorage.setItem("jala-wa", wa);
-      } catch {
-        /* abaikan */
-      }
+      window.open(json.link, "_blank", "noopener,noreferrer");
     } catch (e) {
-      setPayError(e instanceof Error ? e.message : "Gagal membuat pembayaran Mayar.");
+      setPayError(e instanceof Error ? e.message : "Gagal membuat pembayaran Zeny.");
     } finally {
       setPayBusy(false);
     }
@@ -224,7 +206,7 @@ export default function InvoiceClient({ id }: { id: string }) {
           <ArrowLeft className="size-4" /> Dompet &amp; Tagihan
         </Link>
         <div className="flex items-center gap-2">
-          {effectiveLink && (
+          {effectiveLink && !lunas && (
             <a
               href={effectiveLink}
               target="_blank"
@@ -355,7 +337,7 @@ export default function InvoiceClient({ id }: { id: string }) {
               <p className="mt-0.5 text-xs text-slate-500">
                 {purchase
                   ? "Otomatis terpotong dari Saldo Dompet saat pembelian."
-                  : "Klik/scan QRIS di bawah → pilih channel di halaman Mayar (QRIS, Virtual Account, E-Wallet, Alfamart) — atau transfer manual ke rekening di atas."}
+                  : "Klik Bayar Online → pilih channel di halaman Zeny (QRIS, Virtual Account, E-Wallet) — atau transfer manual ke rekening di atas."}
               </p>
             </div>
           </div>
@@ -408,7 +390,7 @@ export default function InvoiceClient({ id }: { id: string }) {
             <p className="mt-1.5 text-xs leading-5 text-slate-500">
               {purchase
                 ? "Pembayaran VPS secara credits (Saldo Dompet) — terpotong otomatis. Struk ini sah sebagai bukti pembelian."
-                : "Lunasi sebelum tanggal jatuh tempo. Nominal WAJIB sama persis hingga 3 digit terakhir agar verifikasi otomatis oleh Mayar."}
+                : "Lunasi sebelum tanggal jatuh tempo. Pembayaran lewat Bayar Online (Zeny) terverifikasi otomatis; transfer manual dikonfirmasi admin."}
             </p>
             <p className="mt-8 text-lg font-black tracking-[0.35em] text-slate-200">
               THANK YOU
@@ -471,38 +453,33 @@ export default function InvoiceClient({ id }: { id: string }) {
         </div>
 
         {/* ============ PEMBAYARAN ONLINE (hanya top-up / tagihan) ============ */}
-        {!purchase && (
+        {!purchase && !lunas && (
           <div className="px-6 pb-2 sm:px-10">
             <div className="grid gap-5 rounded-2xl border-2 border-brand/15 bg-gradient-to-br from-brand-pale via-white to-white p-5 sm:grid-cols-[auto_1fr]">
               {/* QRIS */}
               <div className="flex flex-col items-center justify-center gap-2">
                 <div className="grid size-36 place-items-center overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                  {payQr ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={payQr} alt="QRIS pembayaran" className="size-full object-contain" />
-                  ) : (
-                    <div className="flex flex-col items-center gap-1.5 text-slate-300">
-                      <QrCode className="size-12" strokeWidth={1.5} />
-                      <span className="text-[9px] font-bold uppercase tracking-widest text-slate-400">
-                        QRIS Dinamis
-                      </span>
-                    </div>
-                  )}
+                  <div className="flex flex-col items-center gap-1.5 text-slate-300">
+                    <QrCode className="size-12" strokeWidth={1.5} />
+                    <span className="text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                      QRIS · VA · E-Wallet
+                    </span>
+                  </div>
                 </div>
                 <p className="text-[9px] font-semibold uppercase tracking-widest text-slate-400">
-                  Scan dengan semua e-wallet / m-banking
+                  QRIS tampil di halaman Zeny
                 </p>
               </div>
 
               {/* Instruksi + link */}
               <div className="min-w-0">
                 <p className="flex items-center gap-2 text-sm font-extrabold text-slate-800">
-                  <ScanLine className="size-4 text-brand" /> Bayar Online — Mayar Payment Gateway
+                  <ScanLine className="size-4 text-brand" /> Bayar Online — Zeny Payment Gateway
                 </p>
                 <ol className="mt-2 list-decimal space-y-1 pl-4 text-[11px] leading-5 text-slate-500">
-                  <li>Buka link di bawah (atau scan QRIS) — satu halaman, semua channel tersedia.</li>
-                  <li>Pilih metode: QRIS, Virtual Account (BCA·BNI·BRI·Mandiri·Permata·BSI·CIMB·BJB), E-Wallet (GoPay·DANA·ShopeePay·LinkAja·Jenius), atau Alfamart.</li>
-                  <li>Nominal sudah pas — setelah bayar, status terverifikasi otomatis oleh Mayar.</li>
+                  <li>Klik tombol di bawah — halaman checkout Zeny terbuka dengan nominal pas.</li>
+                  <li>Pilih metode: QRIS, Virtual Account, atau E-Wallet.</li>
+                  <li>Setelah bayar, status invoice berubah menjadi Lunas secara otomatis.</li>
                 </ol>
 
                 {effectiveLink ? (
@@ -523,13 +500,6 @@ export default function InvoiceClient({ id }: { id: string }) {
                 ) : (
                   <div className="mt-2.5 print:hidden">
                     <div className="flex flex-wrap items-center gap-2">
-                      <input
-                        type="tel"
-                        value={wa}
-                        onChange={(e) => setWa(e.target.value)}
-                        placeholder="No. WhatsApp (mis. 081234567890)"
-                        className="h-9 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-xs outline-none placeholder:text-slate-400 focus:border-brand focus:ring-2 focus:ring-brand/20"
-                      />
                       <button
                         type="button"
                         onClick={membuatPembayaran}
@@ -537,11 +507,11 @@ export default function InvoiceClient({ id }: { id: string }) {
                         className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-3.5 text-xs font-bold text-white transition-colors hover:bg-brand-dark disabled:opacity-60"
                       >
                         {payBusy ? <Loader2 className="size-4 animate-spin" /> : <QrCode className="size-4" />}
-                        Buat Link &amp; QRIS
+                        Bayar Online
                       </button>
                     </div>
                     <p className="mt-1.5 text-[10px] text-slate-400">
-                      Membutuhkan MAYAR_API_KEY di server. Link + QRIS unik untuk invoice ini, tersimpan otomatis.
+                      Link pembayaran unik untuk invoice ini, tersimpan otomatis.
                     </p>
                   </div>
                 )}

@@ -19,13 +19,15 @@ create table if not exists public.invoice_settings (
 
 alter table public.invoice_settings enable row level security;
 
+-- Semua user login boleh baca; hanya admin yang boleh ubah (butuh is_admin()
+-- dari roles-invoices.sql — bila belum ada, jalankan secure-wallet.sql setelahnya)
 drop policy if exists "invoice_settings_all" on public.invoice_settings;
-create policy "invoice_settings_all"
+drop policy if exists "invoice_settings_read" on public.invoice_settings;
+create policy "invoice_settings_read"
   on public.invoice_settings
-  for all
+  for select
   to authenticated
-  using (true)
-  with check (true);
+  using (true);
 
 -- Seed baris tunggal
 insert into public.invoice_settings (id) values (1) on conflict (id) do nothing;
