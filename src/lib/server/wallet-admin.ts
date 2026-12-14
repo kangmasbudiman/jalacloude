@@ -103,6 +103,10 @@ export async function settleTopup(
     | undefined;
   if (!tx) return false;
 
+  await creditReferral(admin, tx.user_id, Number(tx.amount)).catch((e) =>
+    console.warn("settleTopup: gagal memberi komisi:", e instanceof Error ? e.message : e),
+  );
+
   if (tx.purchase_description) {
     const amount = Number(tx.amount);
     const { error: purchaseError } = await admin.from("wallet_transactions").insert({
@@ -122,4 +126,61 @@ export async function settleTopup(
     );
   }
   return true;
+}
+
+/** User yang login DAN ber-role admin. null = bukan admin / sesi tidak valid. */
+export async function adminFromRequest(
+  request: Request,
+  admin: SupabaseClient,
+): Promise<User | null> {
+  const user = await userFromRequest(request);
+  if (!user) return null;
+  const { data } = await admin.from("profiles").select("role").eq("id", user.id).maybeSingle();
+  return data?.role === "admin" ? user : null;
+}
+
+/** Persentase & batas komisi affiliate dari top-up pertama akun yang diajak */
+export const KOMISI_PERSEN = 10;
+export const KOMISI_MAKS = 100_000;
+
+/**
+ * Beri komisi ke pengajak saat akun yang diajak melunasi top-up.
+ * Hanya sekali per akun yang diajak (dijaga index unik referral_from).
+ */
+export async function creditReferral(
+  admin: SupabaseClient,
+  userId: string,
+  topupAmount: number,
+): Promise<void> {
+  const { data: profile } = await admin
+    .from("profiles")
+    .select("referred_by, email")
+    .eq("id", userId)
+    .maybeSingle();
+  const referrer = profile?.referred_by as string | null | undefined;
+  if (!referrer || referrer === userId) return;
+
+  const komisi = Math.min(Math.floor((topupAmount * KOMISI_PERSEN) / 100), KOMISI_MAKS);
+  if (komisi <= 0) return;
+
+  const { error } = await admin.from("wallet_transactions").insert({
+    user_id: referrer,
+    kind: "topup",
+    amount: komisi,
+    description: `Komisi affiliate — ${maskEmail(String(profile?.email ?? ""))}`,
+    status: "success",
+    paid_at: new Date().toISOString(),
+    referral_from: userId,
+  });
+  // 23505 = komisi untuk akun ini sudah pernah diberikan
+  if (error && error.code !== "23505") {
+    console.error("creditReferral:", error.message);
+  }
+}
+
+/** a***@gmail.com */
+export function maskEmail(email: string): string {
+  const [name, domain] = email.split("@");
+  if (!name || !domain) return "pengguna";
+  return `${name.slice(0, 1)}***@${domain}`;
 }

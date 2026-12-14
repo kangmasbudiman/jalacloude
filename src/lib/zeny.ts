@@ -112,6 +112,9 @@ export async function createPaymentLink(input: ZenyPaymentLinkInput): Promise<Ze
     instruments: [],
     reference: input.reference,
     maxPayments: 1,
+    // Nama/email/WhatsApp tidak wajib: transaksi sudah terikat ke akun lewat
+    // `reference`, jadi pelanggan cukup pilih metode lalu bayar.
+    requiredPayerFields: [],
   };
   if (input.description) body.description = input.description.replace(/\s+/g, " ").trim().slice(0, 500);
   if (input.expiresAt) body.expiresAt = input.expiresAt;

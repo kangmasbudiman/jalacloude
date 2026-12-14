@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { HardDriveUpload, ArrowLeft } from "lucide-react";
 import { MENU_ITEMS, findMenu } from "@/lib/menu";
+import { findServiceCategory } from "@/lib/services";
+import { ServiceCatalog } from "@/components/service-catalog";
 
 /** Placeholder statis per-slug — tidak perlu streaming instan */
 export const instant = false;
@@ -20,6 +22,9 @@ export default async function MenuPlaceholderPage({
   const menu = findMenu(slug);
 
   if (!menu || menu.slug === "") notFound();
+
+  // Layanan yang bisa dipesan (diproses manual oleh admin)
+  if (findServiceCategory(slug)) return <ServiceCatalog slug={slug} />;
 
   return (
     <div className="mx-auto grid max-w-6xl place-items-center px-6 py-24 text-center">

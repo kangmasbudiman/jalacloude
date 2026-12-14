@@ -38,6 +38,7 @@ import { listVpsOfClient, type VpsServer } from "@/lib/vps-service";
 import { findPlan } from "@/lib/plans";
 import { rupiah, formatTanggal, deskripsiBersih } from "@/lib/common";
 import { InvoiceStatusBadge } from "@/components/invoice-status-badge";
+import { AdminNav } from "@/components/admin-nav";
 
 const ROMAWI = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
 
@@ -310,6 +311,9 @@ export default function AdminPage() {
         <p className="mt-1 text-sm text-copy">
           Kelola client dan kirim invoice ke masing-masing order/pelanggan.
         </p>
+        <div className="mt-4">
+          <AdminNav />
+        </div>
       </div>
 
       {error && (

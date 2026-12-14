@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, CreditCard, Loader2, TriangleAlert } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
-import { topUpAndPayVps } from "@/lib/wallet-service";
+import { payOnline, topUpAndPayVps } from "@/lib/wallet-service";
 import { VPS_PLANS } from "@/lib/plans";
 import { rupiah } from "@/lib/common";
 
@@ -39,11 +39,15 @@ export function QuickPayVps({
         plan.price,
         `Pembayaran VPS ${plan.name} — langganan bulanan`,
       );
-      setSuccess(
-        `Tagihan ${rupiah(plan.price)} untuk VPS ${plan.name} dibuat — membuka halaman pembayaran…`,
-      );
-      await onPaid?.();
-      router.push(`/invoice/${topupId}`);
+      setSuccess(`Tagihan ${rupiah(plan.price)} untuk VPS ${plan.name} dibuat — membuka halaman bayar Zeny…`);
+      try {
+        // Langsung ke checkout Zeny; setelah lunas, webhook mencatat pembayaran VPS
+        window.location.assign(await payOnline(topupId));
+      } catch {
+        // Link gagal dibuat → buka invoice (ada tombol Bayar Online untuk mencoba lagi)
+        await onPaid?.();
+        router.push(`/invoice/${topupId}`);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal memproses pembayaran.");
     } finally {

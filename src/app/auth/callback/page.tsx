@@ -16,13 +16,18 @@ function popRedirectTarget(): string {
   }
 }
 
+/** URL callback untuk domain yang sedang dipakai (localhost / produksi) */
+function callbackUrl(): string {
+  return typeof window === "undefined" ? "/auth/callback" : `${window.location.origin}/auth/callback`;
+}
+
 /** Deskripsi ramah untuk error dari Supabase/Google */
 function friendlyError(raw: string): string {
   if (/verif|code/i.test(raw)) {
     return "Kode verifikasi login tidak cocok. Ini biasanya karena halaman login dibuka ulang — silakan login lagi dari awal.";
   }
   if (/redirect/i.test(raw)) {
-    return "Redirect URL belum terdaftar. Pastikan http://localhost:3000/auth/callback ada di Supabase → Authentication → URL Configuration.";
+    return `Redirect URL belum terdaftar. Pastikan ${callbackUrl()} ada di Supabase → Authentication → URL Configuration.`;
   }
   return raw;
 }
@@ -76,7 +81,7 @@ export default function AuthCallbackPage() {
       const code = url.searchParams.get("code");
       if (!code) {
         setMessage(
-          "Parameter kode login tidak ditemukan di URL. Pastikan Redirect URL http://localhost:3000/auth/callback terdaftar di Supabase → Authentication → URL Configuration.",
+          `Parameter kode login tidak ditemukan di URL. Pastikan Redirect URL ${callbackUrl()} terdaftar di Supabase → Authentication → URL Configuration.`,
         );
         setStatus("error");
         return;

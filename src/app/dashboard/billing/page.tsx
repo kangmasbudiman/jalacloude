@@ -8,22 +8,15 @@ import {
   TriangleAlert,
   X,
   History,
-  FileText,
-  ExternalLink,
 } from "lucide-react";
 import {
   getBalance,
   listTransactions,
   topUp,
+  payOnline,
   type WalletTransaction,
 } from "@/lib/wallet-service";
-import {
-  listMyInvoices,
-  invoiceFileUrl,
-  type Invoice,
-} from "@/lib/invoice-service";
 import { rupiah, formatTanggal, isDemoMode, deskripsiBersih } from "@/lib/common";
-import { InvoiceStatusBadge } from "@/components/invoice-status-badge";
 import { QuickPayVps } from "@/components/quick-pay-vps";
 
 const QUICK_AMOUNTS = [100_000, 250_000, 500_000, 1_000_000];
@@ -31,41 +24,38 @@ const QUICK_AMOUNTS = [100_000, 250_000, 500_000, 1_000_000];
 export default function BillingPage() {
   const [balance, setBalance] = useState(0);
   const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
-  const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [topUPModal, setTopUpModal] = useState(false);
   const [amount, setAmount] = useState<number>(250_000);
   const [busy, setBusy] = useState(false);
+  const [payingId, setPayingId] = useState<string | null>(null);
+
+  /** Lanjutkan pembayaran top-up yang masih pending → checkout Zeny */
+  const bayar = async (id: string) => {
+    setError(null);
+    setPayingId(id);
+    try {
+      window.location.assign(await payOnline(id));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Gagal membuka pembayaran Zeny");
+      setPayingId(null);
+    }
+  };
 
   const load = useCallback(async () => {
     setError(null);
     try {
-      const [saldo, txs, inv] = await Promise.all([
-        getBalance(),
-        listTransactions(),
-        listMyInvoices().catch(() => [] as Invoice[]),
-      ]);
+      const [saldo, txs] = await Promise.all([getBalance(), listTransactions()]);
       setBalance(saldo);
       setTransactions(txs);
-      setInvoices(inv);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal memuat data dompet");
     } finally {
       setLoading(false);
     }
   }, []);
-
-  const bukaInvoice = async (inv: Invoice) => {
-    setError(null);
-    try {
-      const url = await invoiceFileUrl(inv);
-      window.open(url, "_blank", "noopener,noreferrer");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Gagal membuka invoice");
-    }
-  };
 
   useEffect(() => {
     load();
@@ -76,10 +66,26 @@ export default function BillingPage() {
     setNotice(null);
     setBusy(true);
     try {
-      await topUp(amount);
-      setTopUpModal(false);
-      setNotice("Permintaan top-up dikirim dan menunggu konfirmasi admin. Saldo akan bertambah setelah disetujui.");
-      await load();
+      const id = await topUp(amount);
+      if (isDemoMode) {
+        setTopUpModal(false);
+        setNotice("Mode demo: top-up tercatat di browser ini.");
+        await load();
+        return;
+      }
+      setNotice("Membuka halaman pembayaran Zeny…");
+      try {
+        // Langsung ke checkout Zeny — saldo masuk otomatis setelah lunas (webhook)
+        window.location.assign(await payOnline(id));
+      } catch (payError) {
+        // Link gagal dibuat → tagihan tetap tersimpan, bisa dibayar dari halaman invoice
+        setTopUpModal(false);
+        setNotice(null);
+        setError(
+          `${payError instanceof Error ? payError.message : "Gagal membuka Zeny"} — tagihan tersimpan, coba bayar lagi dari tombol "Bayar" di riwayat.`,
+        );
+        await load();
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal top-up");
     } finally {
@@ -92,7 +98,7 @@ export default function BillingPage() {
       <div>
         <h1 className="text-2xl font-medium tracking-tight text-ink">Dompet &amp; Tagihan</h1>
         <p className="mt-1 text-sm text-copy">
-          Isi saldo di sini, lalu pembelian VPS otomatis dipotong dari saldo.
+          Isi saldo lewat Zeny (QRIS, VA, e-wallet) — saldo masuk otomatis setelah bayar, lalu pembelian VPS dipotong dari saldo.
         </p>
       </div>
 
@@ -145,60 +151,6 @@ export default function BillingPage() {
 
       {/* Bayar cepat VPS — wajib Supabase */}
       <QuickPayVps onPaid={load} />
-
-      {/* Invoice dari Admin */}
-      {!loading && invoices.length > 0 && (
-        <div>
-          <h2 className="flex items-center gap-2 text-lg font-medium text-ink">
-            <FileText className="size-5 text-copy" /> Invoice dari Admin
-          </h2>
-          <p className="mt-1 text-sm text-copy">
-            Dokumen tagihan yang dikirim tim Jala Cloud untuk setiap orderanmu.
-          </p>
-          <div className="mt-3 overflow-hidden rounded-2xl border border-line bg-white">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-line bg-surface text-xs uppercase tracking-wide text-copy">
-                <tr>
-                  <th className="px-5 py-3 font-medium">No. Invoice</th>
-                  <th className="hidden px-5 py-3 font-medium sm:table-cell">Deskripsi</th>
-                  <th className="px-5 py-3 font-medium">Nominal</th>
-                  <th className="hidden px-5 py-3 font-medium md:table-cell">Tanggal</th>
-                  <th className="hidden px-5 py-3 font-medium sm:table-cell">Status</th>
-                  <th className="px-5 py-3 font-medium">File</th>
-                </tr>
-              </thead>
-              <tbody>
-                {invoices.map((inv) => (
-                  <tr key={inv.id} className="border-b border-line last:border-0">
-                    <td className="px-5 py-3.5 font-mono text-xs text-ink">{inv.invoice_no}</td>
-                    <td className="hidden max-w-[240px] truncate px-5 py-3.5 text-copy sm:table-cell">
-                      {inv.description}
-                    </td>
-                    <td className="px-5 py-3.5 font-medium text-ink">
-                      {rupiah(Number(inv.amount))}
-                    </td>
-                    <td className="hidden px-5 py-3.5 text-copy md:table-cell">
-                      {formatTanggal(inv.issued_at).split(",")[0]}
-                    </td>
-                    <td className="hidden px-5 py-3.5 sm:table-cell">
-                      <InvoiceStatusBadge status={inv.status} />
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <button
-                        type="button"
-                        onClick={() => bukaInvoice(inv)}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-brand-pale px-2.5 py-1 text-xs font-medium text-brand hover:bg-brand hover:text-white"
-                      >
-                        <ExternalLink className="size-3.5" /> Lihat
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
 
       {/* Riwayat transaksi */}
       <div>
@@ -254,8 +206,19 @@ export default function BillingPage() {
                               <p className="text-xs text-copy sm:hidden">{formatTanggal(t.created_at)}</p>
                               {pending && (
                                 <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">
-                                  Menunggu konfirmasi admin
+                                  Menunggu pembayaran
                                 </span>
+                              )}
+                              {pending && !isDemoMode && (
+                                <button
+                                  type="button"
+                                  onClick={() => bayar(t.id)}
+                                  disabled={payingId !== null}
+                                  className="inline-flex items-center gap-1 rounded-full bg-brand px-2.5 py-0.5 text-[10px] font-medium text-white hover:bg-brand-dark disabled:opacity-60"
+                                >
+                                  {payingId === t.id && <Loader2 className="size-3 animate-spin" />}
+                                  Bayar via Zeny
+                                </button>
                               )}
                               {rejected && (
                                 <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-medium text-red-600">
@@ -264,7 +227,7 @@ export default function BillingPage() {
                               )}
                               {t.kind === "topup" && t.status === "success" && (
                                 <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-600">
-                                  Dikonfirmasi
+                                  Lunas
                                 </span>
                               )}
                             </div>
@@ -300,7 +263,7 @@ export default function BillingPage() {
               <div>
                 <h2 className="text-xl font-medium text-ink">Isi Saldo</h2>
                 <p className="mt-1 text-sm text-copy">
-                  Ajukan nominal top-up. Saldo masuk setelah dikonfirmasi admin.
+                  Pilih nominal, lalu bayar di halaman Zeny (QRIS, VA, e-wallet). Saldo masuk otomatis setelah pembayaran berhasil.
                 </p>
               </div>
               <button
@@ -356,7 +319,7 @@ export default function BillingPage() {
                   className="inline-flex items-center gap-2 rounded-full bg-brand px-5 py-2 text-sm font-medium text-white hover:bg-brand-dark disabled:opacity-60"
                 >
                   {busy ? <Loader2 className="size-4 animate-spin" /> : null}
-                  Top-up {amount > 0 ? rupiah(amount) : ""}
+                  Bayar via Zeny {amount > 0 ? rupiah(amount) : ""}
                 </button>
               </div>
             </div>

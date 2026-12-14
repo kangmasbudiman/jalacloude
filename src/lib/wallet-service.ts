@@ -83,9 +83,30 @@ export function invoiceNumber(t: WalletTransaction): string {
 }
 
 /** Ajukan pengisian saldo (menunggu konfirmasi admin). */
-export async function topUp(amount: number, description = "Pengisian saldo"): Promise<void> {
+export async function topUp(amount: number, description = "Pengisian saldo"): Promise<string> {
   if (amount <= 0) throw new Error("Nominal top-up harus lebih dari 0");
-  await insertTx({ kind: "topup", amount, description });
+  return insertTx({ kind: "topup", amount, description });
+}
+
+/**
+ * Buat (atau ambil ulang) link checkout Zeny untuk top-up yang masih pending.
+ * Kembalikan URL halaman bayar Zeny — arahkan browser ke sana.
+ */
+export async function payOnline(transactionId: string): Promise<string> {
+  if (isDemoMode || !supabase) {
+    throw new Error("Pembayaran online hanya aktif di produksi (Supabase + Zeny).");
+  }
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Sesi login tidak ditemukan. Silakan masuk lagi.");
+  const res = await fetch("/api/zeny/checkout", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ transactionId }),
+  });
+  const json = (await res.json().catch(() => ({}))) as { link?: string; error?: string };
+  if (!res.ok || !json.link) throw new Error(json.error ?? "Gagal membuat link pembayaran Zeny.");
+  return json.link;
 }
 
 /**
